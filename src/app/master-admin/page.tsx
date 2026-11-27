@@ -95,6 +95,8 @@ export default function MasterAdminPage() {
   const [currentMasterPin, setCurrentMasterPin] = useState('');
   const [newMasterPin, setNewMasterPin] = useState('');
   const [confirmMasterPin, setConfirmMasterPin] = useState('');
+  const [showMasterPinFields, setShowMasterPinFields] = useState(false);
+  const [showSmtpPassword, setShowSmtpPassword] = useState(false);
   const [savingMasterPin, setSavingMasterPin] = useState(false);
   const [masterPinFeedback, setMasterPinFeedback] = useState<{
     type: 'success' | 'error';
@@ -858,18 +860,32 @@ export default function MasterAdminPage() {
               <label className="mb-1 block text-xs font-bold text-slate-700">
                 {t('PIN actual (6 dígitos)', 'Current PIN (6 digits)')}
               </label>
-              <input
-                type="password"
-                inputMode="numeric"
-                maxLength={6}
-                required
-                value={currentMasterPin}
-                onChange={(e) =>
-                  setCurrentMasterPin(e.target.value.replace(/\D/g, '').slice(0, 6))
-                }
-                placeholder="••••••"
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 font-mono text-sm tracking-widest outline-none focus:border-snap-green focus:ring-2 focus:ring-snap-green/20"
-              />
+              <div className="relative">
+                <input
+                  type={showMasterPinFields ? 'text' : 'password'}
+                  inputMode="numeric"
+                  maxLength={6}
+                  required
+                  value={currentMasterPin}
+                  onChange={(e) =>
+                    setCurrentMasterPin(e.target.value.replace(/\D/g, '').slice(0, 6))
+                  }
+                  placeholder="••••••"
+                  className="w-full rounded-xl border border-slate-200 py-2.5 pl-3.5 pr-10 font-mono text-sm tracking-widest outline-none focus:border-snap-green focus:ring-2 focus:ring-snap-green/20"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowMasterPinFields((v) => !v)}
+                  aria-label={
+                    showMasterPinFields
+                      ? t('Ocultar PIN', 'Hide PIN')
+                      : t('Mostrar PIN', 'Show PIN')
+                  }
+                  className="absolute right-2.5 top-2 rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                >
+                  {showMasterPinFields ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
@@ -877,35 +893,63 @@ export default function MasterAdminPage() {
                 <label className="mb-1 block text-xs font-bold text-slate-700">
                   {t('Nuevo PIN (6 dígitos)', 'New PIN (6 digits)')}
                 </label>
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  maxLength={6}
-                  required
-                  value={newMasterPin}
-                  onChange={(e) =>
-                    setNewMasterPin(e.target.value.replace(/\D/g, '').slice(0, 6))
-                  }
-                  placeholder="••••••"
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 font-mono text-sm tracking-widest outline-none focus:border-snap-green focus:ring-2 focus:ring-snap-green/20"
-                />
+                <div className="relative">
+                  <input
+                    type={showMasterPinFields ? 'text' : 'password'}
+                    inputMode="numeric"
+                    maxLength={6}
+                    required
+                    value={newMasterPin}
+                    onChange={(e) =>
+                      setNewMasterPin(e.target.value.replace(/\D/g, '').slice(0, 6))
+                    }
+                    placeholder="••••••"
+                    className="w-full rounded-xl border border-slate-200 py-2.5 pl-3.5 pr-10 font-mono text-sm tracking-widest outline-none focus:border-snap-green focus:ring-2 focus:ring-snap-green/20"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowMasterPinFields((v) => !v)}
+                    aria-label={
+                      showMasterPinFields
+                        ? t('Ocultar PIN', 'Hide PIN')
+                        : t('Mostrar PIN', 'Show PIN')
+                    }
+                    className="absolute right-2.5 top-2 rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                  >
+                    {showMasterPinFields ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
               </div>
               <div>
                 <label className="mb-1 block text-xs font-bold text-slate-700">
                   {t('Confirmar PIN', 'Confirm PIN')}
                 </label>
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  maxLength={6}
-                  required
-                  value={confirmMasterPin}
-                  onChange={(e) =>
-                    setConfirmMasterPin(e.target.value.replace(/\D/g, '').slice(0, 6))
-                  }
-                  placeholder="••••••"
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 font-mono text-sm tracking-widest outline-none focus:border-snap-green focus:ring-2 focus:ring-snap-green/20"
-                />
+                <div className="relative">
+                  <input
+                    type={showMasterPinFields ? 'text' : 'password'}
+                    inputMode="numeric"
+                    maxLength={6}
+                    required
+                    value={confirmMasterPin}
+                    onChange={(e) =>
+                      setConfirmMasterPin(e.target.value.replace(/\D/g, '').slice(0, 6))
+                    }
+                    placeholder="••••••"
+                    className="w-full rounded-xl border border-slate-200 py-2.5 pl-3.5 pr-10 font-mono text-sm tracking-widest outline-none focus:border-snap-green focus:ring-2 focus:ring-snap-green/20"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowMasterPinFields((v) => !v)}
+                    aria-label={
+                      showMasterPinFields
+                        ? t('Ocultar PIN', 'Hide PIN')
+                        : t('Mostrar PIN', 'Show PIN')
+                    }
+                    className="absolute right-2.5 top-2 rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                  >
+                    {showMasterPinFields ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -1470,17 +1514,31 @@ export default function MasterAdminPage() {
                   'SMTP App Password (optional)'
                 )}
               </label>
-              <input
-                type="password"
-                value={smtpPasswordInput}
-                onChange={(e) => setSmtpPasswordInput(e.target.value)}
-                placeholder={
-                  marketingConfig.hasSmtpPassword
-                    ? t('•••••••• (guardada · escribir para cambiar)', '•••••••• (saved · enter to replace)')
-                    : t('Clave de aplicación Gmail / Outlook / SMTP', 'Gmail / Outlook / SMTP App Password')
-                }
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-snap-green"
-              />
+              <div className="relative">
+                <input
+                  type={showSmtpPassword ? 'text' : 'password'}
+                  value={smtpPasswordInput}
+                  onChange={(e) => setSmtpPasswordInput(e.target.value)}
+                  placeholder={
+                    marketingConfig.hasSmtpPassword
+                      ? t('•••••••• (guardada · escribir para cambiar)', '•••••••• (saved · enter to replace)')
+                      : t('Clave de aplicación Gmail / Outlook / SMTP', 'Gmail / Outlook / SMTP App Password')
+                  }
+                  className="w-full rounded-xl border border-slate-200 py-2.5 pl-3.5 pr-10 text-sm outline-none focus:border-snap-green"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowSmtpPassword((v) => !v)}
+                  aria-label={
+                    showSmtpPassword
+                      ? t('Ocultar contraseña', 'Hide password')
+                      : t('Mostrar contraseña', 'Show password')
+                  }
+                  className="absolute right-2.5 top-2 rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                >
+                  {showSmtpPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
             </div>
           </div>
 

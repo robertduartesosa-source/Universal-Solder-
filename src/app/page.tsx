@@ -130,6 +130,7 @@ function WelcomeAuthContent() {
   const [clientPhone, setClientPhone] = useState('');
   const [clientEmail, setClientEmail] = useState('');
   const [clientPassword, setClientPassword] = useState('');
+  const [showClientPassword, setShowClientPassword] = useState(false);
 
   // Técnico: PIN de 6 dígitos + Login o Crear Cuenta de Técnico
   const [pin, setPin] = useState('');
@@ -142,6 +143,7 @@ function WelcomeAuthContent() {
   const [techSpecialty, setTechSpecialty] = useState('');
   const [techEmail, setTechEmail] = useState('');
   const [techPassword, setTechPassword] = useState('');
+  const [showTechPassword, setShowTechPassword] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -163,7 +165,9 @@ function WelcomeAuthContent() {
   const [masterNameInput, setMasterNameInput] = useState('');
   const [masterEmail, setMasterEmail] = useState('');
   const [masterPassword, setMasterPassword] = useState('');
+  const [showMasterPassword, setShowMasterPassword] = useState(false);
   const [masterConfirmPassword, setMasterConfirmPassword] = useState('');
+  const [showMasterConfirmPassword, setShowMasterConfirmPassword] = useState(false);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -1041,14 +1045,30 @@ function WelcomeAuthContent() {
                   <div className="relative">
                     <Lock className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
                     <input
-                      type="password"
+                      type={showClientPassword ? 'text' : 'password'}
                       required
                       minLength={6}
                       value={clientPassword}
                       onChange={(e) => setClientPassword(e.target.value)}
                       placeholder="••••••••"
-                      className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-3 text-sm outline-none focus:border-snap-green focus:ring-2 focus:ring-snap-green/20"
+                      className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-10 text-sm outline-none focus:border-snap-green focus:ring-2 focus:ring-snap-green/20"
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowClientPassword((v) => !v)}
+                      aria-label={
+                        showClientPassword
+                          ? t('Ocultar contraseña', 'Hide password')
+                          : t('Mostrar contraseña', 'Show password')
+                      }
+                      className="absolute right-2.5 top-2 rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                    >
+                      {showClientPassword ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </button>
                   </div>
                 </div>
 
@@ -1412,14 +1432,30 @@ function WelcomeAuthContent() {
                 <div className="relative">
                   <Lock className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
                   <input
-                    type="password"
+                    type={showMasterPassword ? 'text' : 'password'}
                     required
                     minLength={6}
                     value={masterPassword}
                     onChange={(e) => setMasterPassword(e.target.value)}
                     placeholder="••••••••"
-                    className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-3 text-sm outline-none focus:border-snap-green focus:ring-2 focus:ring-snap-green/20"
+                    className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-10 text-sm outline-none focus:border-snap-green focus:ring-2 focus:ring-snap-green/20"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowMasterPassword((v) => !v)}
+                    aria-label={
+                      showMasterPassword
+                        ? t('Ocultar contraseña', 'Hide password')
+                        : t('Mostrar contraseña', 'Show password')
+                    }
+                    className="absolute right-2.5 top-2 rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                  >
+                    {showMasterPassword ? (
+                      <EyeOff className="h-4 w-4" />
+                    ) : (
+                      <Eye className="h-4 w-4" />
+                    )}
+                  </button>
                 </div>
               </div>
 
@@ -1431,14 +1467,30 @@ function WelcomeAuthContent() {
                   <div className="relative">
                     <Lock className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
                     <input
-                      type="password"
+                      type={showMasterConfirmPassword ? 'text' : 'password'}
                       required
                       minLength={6}
                       value={masterConfirmPassword}
                       onChange={(e) => setMasterConfirmPassword(e.target.value)}
                       placeholder="••••••••"
-                      className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-3 text-sm outline-none focus:border-snap-green focus:ring-2 focus:ring-snap-green/20"
+                      className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-10 text-sm outline-none focus:border-snap-green focus:ring-2 focus:ring-snap-green/20"
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowMasterConfirmPassword((v) => !v)}
+                      aria-label={
+                        showMasterConfirmPassword
+                          ? t('Ocultar contraseña', 'Hide password')
+                          : t('Mostrar contraseña', 'Show password')
+                      }
+                      className="absolute right-2.5 top-2 rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                    >
+                      {showMasterConfirmPassword ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </button>
                   </div>
                 </div>
               )}
@@ -1711,14 +1763,30 @@ function WelcomeAuthContent() {
                 <div className="relative">
                   <Lock className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
                   <input
-                    type="password"
+                    type={showTechPassword ? 'text' : 'password'}
                     required
                     minLength={6}
                     value={techPassword}
                     onChange={(e) => setTechPassword(e.target.value)}
                     placeholder="••••••••"
-                    className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-3 text-sm outline-none focus:border-snap-green focus:ring-2 focus:ring-snap-green/20"
+                    className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-10 text-sm outline-none focus:border-snap-green focus:ring-2 focus:ring-snap-green/20"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowTechPassword((v) => !v)}
+                    aria-label={
+                      showTechPassword
+                        ? t('Ocultar contraseña', 'Hide password')
+                        : t('Mostrar contraseña', 'Show password')
+                    }
+                    className="absolute right-2.5 top-2 rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                  >
+                    {showTechPassword ? (
+                      <EyeOff className="h-4 w-4" />
+                    ) : (
+                      <Eye className="h-4 w-4" />
+                    )}
+                  </button>
                 </div>
               </div>
 

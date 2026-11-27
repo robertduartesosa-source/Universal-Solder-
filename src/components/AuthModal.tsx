@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { X, ShieldCheck, User as UserIcon, Mail, Lock, Phone } from 'lucide-react';
+import { X, ShieldCheck, User as UserIcon, Mail, Lock, Phone, Eye, EyeOff } from 'lucide-react';
 import { apiFetch } from '@/lib/api-client';
 import {
   isFirebaseClientConfigured,
@@ -32,6 +32,7 @@ export default function AuthModal({
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [resetOpen, setResetOpen] = useState(false);
@@ -45,6 +46,7 @@ export default function AuthModal({
   useEffect(() => {
     setTab(defaultTab);
     setError(null);
+    setShowPassword(false);
     setResetOpen(false);
     setResetSuccess(null);
     setVerifyState(null);
@@ -448,14 +450,26 @@ export default function AuthModal({
                 <div className="relative">
                   <Lock className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
                   <input
-                    type="password"
+                    type={showPassword ? 'text' : 'password'}
                     required
                     minLength={6}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
-                    className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-3 text-sm text-slate-900 outline-none transition focus:border-snap-green focus:ring-2 focus:ring-snap-green/20"
+                    className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-10 text-sm text-slate-900 outline-none transition focus:border-snap-green focus:ring-2 focus:ring-snap-green/20"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={
+                      showPassword
+                        ? t('Ocultar contraseña', 'Hide password')
+                        : t('Mostrar contraseña', 'Show password')
+                    }
+                    className="absolute right-2.5 top-2 rounded-lg p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
                 </div>
               </div>
 
