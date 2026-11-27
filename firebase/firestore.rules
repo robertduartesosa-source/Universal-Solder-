@@ -1,0 +1,64 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+
+    function isMasterAdmin() {
+      return isSignedIn() && userRole() == 'MASTER_ADMIN';
+    }
+
+    function isStaff() {
+      return isSignedIn() && (userRole() == 'TECHNICIAN' || userRole() == 'MASTER_ADMIN' || userRole() == 'ADMIN');
+    }
+
+    // Colección de usuarios y PINs (solo el Admin Máster crea técnicos o modifica PINs)
+    match /users/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || isStaff());
+      allow create: if isMasterAdmin()
+        || (isSignedIn() && request.auth.uid == uid && request.resource.data.role == 'CLIENT');
+      allow update: if isMasterAdmin()
+        || (isSignedIn() && request.auth.uid == uid && request.resource.data.role == resource.data.role);
+      allow delete: if isMasterAdmin();
+    }
+
+    // Colección maestra: orders/{orderNumber}
+    match /orders/{orderNumber} {
+      allow get: if true;
+      allow list: if isStaff() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn();
+      allow update: if isStaff() || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      match /statusHistory/{eventId} {
+        allow read: if true;
+        allow create: if isStaff() || isSignedIn();
+      }
+    }
+
+    match /barcodeIndex/{barcodeId} {
+      allow get: if true;
+      allow write: if isSignedIn();
+    }
+
+    match /diagnostics/{orderNumber} {
+      allow read: if true;
+      allow write: if isSignedIn();
+    }
+
+    match /quotes/{orderNumber} {
+      allow read: if true;
+      allow write: if isSignedIn();
+    }
+
+    match /shippingLabels/{orderNumber} {
+      allow read: if true;
+      allow write: if isSignedIn();
+    }
+  }
+}

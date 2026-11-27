@@ -1,0 +1,257 @@
+import { SignJWT, jwtVerify } from 'jose';
+import { cookies } from 'next/headers';
+import { getRepository } from '@/lib/db';
+import type { UserProfile, UserRole } from '@/types/snapfix';
+
+export const SESSION_COOKIE_NAME = 'snapfix_session';
+export const PENDING_REG_COOKIE_NAME = 'snapfix_pending_reg';
+
+function getJwtSecret(): Uint8Array {
+  const secret =
+    process.env.AUTH_JWT_SECRET?.trim() || 'snapfix-dev-secret-change-in-production-2026';
+  return new TextEncoder().encode(secret);
+}
+
+export interface SessionPayload {
+  userId: string;
+  email: string;
+  name: string;
+  role: UserRole;
+  authProvider: 'email' | 'google';
+  emailVerified: boolean;
+}
+
+export interface PendingRegistrationPayload {
+  purpose: 'PENDING_REGISTRATION';
+  role: 'CLIENT' | 'TECHNICIAN' | 'MASTER_ADMIN';
+  email: string;
+  name: string;
+  phone?: string;
+  specialty?: string;
+  passwordHash: string;
+  masterUserId?: string;
+}
+
+export interface TechPinGatePayload {
+  techUserId: string | null;
+  techEmail: string | null;
+  techName: string | null;
+  purpose: 'TECH_PIN_GATE';
+}
+
+export interface MasterPinGatePayload {
+  masterUserId: string;
+  purpose: 'MASTER_PIN_GATE';
+}
+
+export async function signSessionToken(user: UserProfile): Promise<string> {
+  const emailVerified =
+    user.role === 'ADMIN' ||
+    user.authProvider === 'google' ||
+    (user.role === 'TECHNICIAN' ? user.emailVerified !== false : Boolean(user.emailVerified));
+  return new SignJWT({
+    userId: user.id,
+    email: user.email,
+    name: user.name,
+    role: user.role,
+    authProvider: user.authProvider,
+    emailVerified,
+  })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setIssuedAt()
+    .setExpirationTime('7d')
+    .sign(getJwtSecret());
+}
+
+export async function signPendingRegistrationToken(
+  input: Omit<PendingRegistrationPayload, 'purpose'>
+): Promise<string> {
+  return new SignJWT({
+    ...input,
+    email: input.email.trim().toLowerCase(),
+    purpose: 'PENDING_REGISTRATION',
+  })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setIssuedAt()
+    .setExpirationTime('24h')
+    .sign(getJwtSecret());
+}
+
+export async function verifyPendingRegistrationToken(
+  token: string
+): Promise<PendingRegistrationPayload | null> {
+  try {
+    const { payload } = await jwtVerify(token, getJwtSecret());
+    if (
+      payload.purpose !== 'PENDING_REGISTRATION' ||
+      typeof payload.email !== 'string' ||
+      typeof payload.name !== 'string' ||
+      typeof payload.passwordHash !== 'string' ||
+      (payload.role !== 'CLIENT' &&
+        payload.role !== 'TECHNICIAN' &&
+        payload.role !== 'MASTER_ADMIN')
+    ) {
+      return null;
+    }
+    return {
+      purpose: 'PENDING_REGISTRATION',
+      role: payload.role,
+      email: payload.email.trim().toLowerCase(),
+      name: payload.name,
+      phone: typeof payload.phone === 'string' ? payload.phone : undefined,
+      specialty: typeof payload.specialty === 'string' ? payload.specialty : undefined,
+      passwordHash: payload.passwordHash,
+      masterUserId:
+        typeof payload.masterUserId === 'string' ? payload.masterUserId : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function readPendingRegistrationCookie(): Promise<PendingRegistrationPayload | null> {
+  const cookieStore = await cookies();
+  const raw = cookieStore.get(PENDING_REG_COOKIE_NAME)?.value;
+  if (!raw) return null;
+  return verifyPendingRegistrationToken(raw);
+}
+
+export async function verifySessionToken(token: string): Promise<SessionPayload | null> {
+  try {
+    const { payload } = await jwtVerify(token, getJwtSecret());
+    if (
+      typeof payload.userId !== 'string' ||
+      typeof payload.email !== 'string' ||
+      typeof payload.name !== 'string' ||
+      typeof payload.role !== 'string'
+    ) {
+      return null;
+    }
+    return {
+      userId: payload.userId,
+      email: payload.email,
+      name: payload.name,
+      role: payload.role as UserRole,
+      authProvider: payload.authProvider === 'google' ? 'google' : 'email',
+      emailVerified: Boolean(payload.emailVerified),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function signTechPinGateToken(user: {
+  id: string | null;
+  email: string | null;
+  name: string | null;
+}): Promise<string> {
+  return new SignJWT({
+    techUserId: user.id,
+    techEmail: user.email,
+    techName: user.name,
+    purpose: 'TECH_PIN_GATE',
+  })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setIssuedAt()
+    .setExpirationTime('20m')
+    .sign(getJwtSecret());
+}
+
+export async function verifyTechPinGateToken(
+  token: string
+): Promise<TechPinGatePayload | null> {
+  try {
+    const { payload } = await jwtVerify(token, getJwtSecret());
+    if (payload.purpose !== 'TECH_PIN_GATE') {
+      return null;
+    }
+    return {
+      techUserId: typeof payload.techUserId === 'string' ? payload.techUserId : null,
+      techEmail: typeof payload.techEmail === 'string' ? payload.techEmail : null,
+      techName: typeof payload.techName === 'string' ? payload.techName : null,
+      purpose: 'TECH_PIN_GATE',
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function signMasterPinGateToken(masterUserId: string): Promise<string> {
+  return new SignJWT({
+    masterUserId,
+    purpose: 'MASTER_PIN_GATE',
+  })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setIssuedAt()
+    .setExpirationTime('20m')
+    .sign(getJwtSecret());
+}
+
+export async function verifyMasterPinGateToken(
+  token: string
+): Promise<MasterPinGatePayload | null> {
+  try {
+    const { payload } = await jwtVerify(token, getJwtSecret());
+    if (
+      payload.purpose !== 'MASTER_PIN_GATE' ||
+      typeof payload.masterUserId !== 'string'
+    ) {
+      return null;
+    }
+    return {
+      masterUserId: payload.masterUserId,
+      purpose: 'MASTER_PIN_GATE',
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Obtiene la sesión actual y verifica contra Firestore que la cuenta exista y esté activa.
+ */
+export async function getCurrentSession(): Promise<SessionPayload | null> {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  if (!token) return null;
+
+  const session = await verifySessionToken(token);
+  if (!session) return null;
+
+  try {
+    const repo = await getRepository();
+    const dbUser = await repo.findUserById(session.userId);
+    if (!dbUser || dbUser.isActive === false) {
+      return null;
+    }
+    const emailVerified =
+      dbUser.role === 'ADMIN' ||
+      dbUser.authProvider === 'google' ||
+      (dbUser.role === 'TECHNICIAN'
+        ? dbUser.emailVerified !== false
+        : Boolean(dbUser.emailVerified));
+
+    return {
+      userId: dbUser.id,
+      email: dbUser.email,
+      name: dbUser.name,
+      role: dbUser.role,
+      authProvider: dbUser.authProvider,
+      emailVerified,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function isMasterAdminRole(role?: UserRole | null): boolean {
+  return role === 'MASTER_ADMIN';
+}
+
+export function isVerifiedMasterSession(session: SessionPayload | null): boolean {
+  return Boolean(session && session.role === 'MASTER_ADMIN' && session.emailVerified);
+}
+
+export function isStaffRole(role?: UserRole | null): boolean {
+  return role === 'TECHNICIAN' || role === 'MASTER_ADMIN' || role === 'ADMIN';
+}

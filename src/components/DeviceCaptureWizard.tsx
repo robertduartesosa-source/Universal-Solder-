@@ -1,0 +1,1308 @@
+'use client';
+
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import {
+  Camera,
+  Upload,
+  CheckCircle2,
+  MapPin,
+  Cpu,
+  AlertTriangle,
+  ArrowRight,
+  ArrowLeft,
+  Trash2,
+  ScanBarcode,
+  Clock,
+  DollarSign,
+  ClipboardCheck,
+  RefreshCw,
+  XCircle,
+  ShieldCheck,
+  UserCheck,
+} from 'lucide-react';
+import {
+  DEVICE_CATEGORIES,
+  getCategoryLabel,
+  getDisplayTechnicianName,
+} from '@/lib/stages';
+import { localizeEstimatedDays } from '@/lib/repair-plan';
+import { DEFAULT_WORKSHOP_ADDRESS } from '@/lib/ups';
+import { apiFetch } from '@/lib/api-client';
+import { subscribeToOrdersSync } from '@/lib/live-sync';
+import { useAuth } from './AuthProvider';
+import { useLanguage } from './LanguageProvider';
+import FulfillmentMethodSelector, {
+  type FulfillmentFormState,
+} from './FulfillmentMethodSelector';
+import RepairPlanShowcase from './RepairPlanShowcase';
+import WorkshopEvaluationAnimation from './WorkshopEvaluationAnimation';
+import type {
+  DeviceCategory,
+  FulfillmentMethod,
+  RepairOrder,
+  WorkshopAddress,
+} from '@/types/snapfix';
+
+async function compressImageFile(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxSide = 960;
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(String(reader.result));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.74));
+      };
+      img.onerror = reject;
+      img.src = String(reader.result);
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+export default function DeviceCaptureWizard() {
+  const { user } = useAuth();
+  const { locale, t } = useLanguage();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const requestedOrderKey = searchParams.get('order')?.trim() || '';
+
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const [category, setCategory] = useState<DeviceCategory>('CONSOLE');
+  const [brand, setBrand] = useState('');
+  const [model, setModel] = useState('');
+  const [serialNumber, setSerialNumber] = useState('');
+  const [issueDescription, setIssueDescription] = useState('');
+  const [photos, setPhotos] = useState<string[]>([]);
+
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const [liveCameraOpen, setLiveCameraOpen] = useState(false);
+  const [cameraNotice, setCameraNotice] = useState<string | null>(null);
+
+  const [submittingRequest, setSubmittingRequest] = useState(false);
+  const [activeOrder, setActiveOrder] = useState<RepairOrder | null>(null);
+  const [loadingOrder, setLoadingOrder] = useState(false);
+  const [refreshingEval, setRefreshingEval] = useState(false);
+  const [submittingDecision, setSubmittingDecision] = useState(false);
+
+  const [fulfillmentMethod, setFulfillmentMethod] =
+    useState<FulfillmentMethod>('UPS_SHIPPING');
+  const [workshopAddress, setWorkshopAddress] = useState<WorkshopAddress>(
+    DEFAULT_WORKSHOP_ADDRESS
+  );
+
+  const [customerName, setCustomerName] = useState('');
+  const [customerEmail, setCustomerEmail] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [fulfillmentForm, setFulfillmentForm] = useState<FulfillmentFormState>({
+    streetAddress: '',
+    city: '',
+    stateCode: 'NE',
+    zipCode: '',
+    sameLocalAddress: false,
+    pickupAddress: {
+      streetAddress: '',
+      city: '',
+      state: 'NE',
+      zipCode: '',
+      referenceNotes: '',
+    },
+    deliveryAddress: {
+      streetAddress: '',
+      city: '',
+      state: 'NE',
+      zipCode: '',
+      referenceNotes: '',
+    },
+  });
+  const [editingLocalAddresses, setEditingLocalAddresses] = useState(false);
+  const [respondingLocalPickup, setRespondingLocalPickup] = useState(false);
+
+  const [confirmingFulfillment, setConfirmingFulfillment] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    apiFetch<{ address: WorkshopAddress }>('/api/workshop-address')
+      .then((res) => {
+        if (active && res.address) setWorkshopAddress(res.address);
+      })
+      .catch(() => {
+        // Conserva dirección por defecto
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (user) {
+      setCustomerName((prev) => prev || user.name);
+      setCustomerEmail((prev) => prev || user.email);
+      setCustomerPhone((prev) => prev || user.phone || '');
+    }
+  }, [user]);
+
+  useEffect(() => {
+    return () => {
+      stopLiveCamera();
+    };
+  }, []);
+
+  const hydrateFromOrder = useCallback((loaded: RepairOrder, jumpStep = true) => {
+    setActiveOrder(loaded);
+    setCategory(loaded.device.category);
+    setBrand(loaded.device.brand);
+    setModel(loaded.device.model);
+    setSerialNumber(loaded.device.serialNumber || '');
+    setIssueDescription(loaded.device.issueDescription);
+    setPhotos(loaded.device.photoDataUrls || []);
+    setCustomerName(loaded.customerName);
+    setCustomerEmail(loaded.customerEmail);
+    setCustomerPhone(loaded.customerPhone || '');
+    if (loaded.fulfillmentMethod) {
+      setFulfillmentMethod(loaded.fulfillmentMethod);
+    }
+    if (loaded.shippingAddress || loaded.localPickup) {
+      setFulfillmentForm((prev) => ({
+        ...prev,
+        ...(loaded.shippingAddress
+          ? {
+              streetAddress: loaded.shippingAddress.streetAddress,
+              city: loaded.shippingAddress.city,
+              stateCode: loaded.shippingAddress.state,
+              zipCode: loaded.shippingAddress.zipCode,
+            }
+          : {}),
+        ...(loaded.localPickup
+          ? {
+              sameLocalAddress: Boolean(loaded.localPickup.sameAddress),
+              pickupAddress: {
+                ...loaded.localPickup.pickupAddress,
+                referenceNotes: loaded.localPickup.pickupAddress.referenceNotes || '',
+              },
+              deliveryAddress: {
+                ...loaded.localPickup.deliveryAddress,
+                referenceNotes: loaded.localPickup.deliveryAddress.referenceNotes || '',
+              },
+            }
+          : {}),
+      }));
+    }
+    setEditingLocalAddresses(false);
+
+    if (jumpStep) {
+      if (loaded.evaluationStatus === 'FULFILLMENT_CONFIRMED' || !loaded.evaluationStatus) {
+        setStep(4);
+        router.replace(`/track/${encodeURIComponent(loaded.orderNumber)}`);
+      } else if (loaded.evaluationStatus === 'CLIENT_ACCEPTED') {
+        setStep(3);
+      } else {
+        setStep(2);
+      }
+    }
+  }, [router]);
+
+  // Permite retomar cualquier orden en evaluación o con oferta aprobada vía /diagnose?order=SFX-...
+  useEffect(() => {
+    if (!requestedOrderKey) return;
+    let active = true;
+    setLoadingOrder(true);
+    setError(null);
+    apiFetch<{ order: RepairOrder }>(
+      `/api/orders/${encodeURIComponent(requestedOrderKey)}`
+    )
+      .then((res) => {
+        if (active && res.order) {
+          hydrateFromOrder(res.order, true);
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : t('No se pudo cargar tu orden.', 'Could not load your order.')
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingOrder(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [requestedOrderKey, hydrateFromOrder, t]);
+
+  // Actualización en tiempo real mientras la orden espera evaluación del técnico
+  const refreshEvaluationStatus = useCallback(
+    async (silent = false) => {
+      if (!activeOrder) return;
+      if (!silent) setRefreshingEval(true);
+      try {
+        const sinceParam =
+          silent && activeOrder.updatedAt
+            ? `?since=${encodeURIComponent(activeOrder.updatedAt)}`
+            : '';
+        const res = await apiFetch<{ unchanged?: boolean; order?: RepairOrder }>(
+          `/api/orders/${encodeURIComponent(activeOrder.orderNumber)}${sinceParam}`
+        );
+        if (!res.unchanged && res.order) {
+          setActiveOrder(res.order);
+          if (res.order.evaluationStatus === 'FULFILLMENT_CONFIRMED') {
+            setStep(4);
+            router.replace(`/track/${encodeURIComponent(res.order.orderNumber)}`);
+          }
+        }
+      } catch {
+        // Silencioso en polling automático
+      } finally {
+        if (!silent) setRefreshingEval(false);
+      }
+    },
+    [activeOrder, router]
+  );
+
+  useEffect(() => {
+    const waitingTechEvaluation =
+      step === 2 &&
+      Boolean(activeOrder) &&
+      activeOrder?.evaluationStatus === 'PENDING_EVALUATION';
+    const waitingLocalPickupQuote =
+      step === 3 &&
+      Boolean(activeOrder) &&
+      activeOrder?.fulfillmentMethod === 'LOCAL_PICKUP' &&
+      activeOrder?.localPickup?.status === 'AWAITING_TECH_QUOTE' &&
+      !editingLocalAddresses;
+
+    if (!waitingTechEvaluation && !waitingLocalPickupQuote) {
+      return;
+    }
+    return subscribeToOrdersSync({
+      onSync: () => void refreshEvaluationStatus(true),
+      intervalMs: 4000,
+      orderNumberFilter: activeOrder?.orderNumber,
+    });
+  }, [step, activeOrder, editingLocalAddresses, refreshEvaluationStatus]);
+
+  function stopLiveCamera() {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((tr) => tr.stop());
+      streamRef.current = null;
+    }
+    setLiveCameraOpen(false);
+  }
+
+  async function startLiveCamera() {
+    setCameraNotice(null);
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraNotice(
+        t(
+          'Tu dispositivo no soporta cámara web directa. Usa "Subir / Tomar Foto".',
+          'Your device does not support direct webcam capture. Use "Upload / Take Photo".'
+        )
+      );
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' } },
+        audio: false,
+      });
+      streamRef.current = stream;
+      setLiveCameraOpen(true);
+      setTimeout(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          void videoRef.current.play();
+        }
+      }, 60);
+    } catch {
+      setCameraNotice(
+        t(
+          'No se pudo activar la cámara en vivo. Puedes tomar una foto o subir imagen desde tu galería.',
+          'Could not activate live camera. You can upload an image from your gallery.'
+        )
+      );
+    }
+  }
+
+  function captureFromLiveCamera() {
+    if (!videoRef.current) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = videoRef.current.videoWidth || 960;
+    canvas.height = videoRef.current.videoHeight || 640;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+      setPhotos((prev) => [...prev.slice(0, 3), dataUrl]);
+    }
+    stopLiveCamera();
+  }
+
+  async function handleFileInput(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files || []).slice(0, 4 - photos.length);
+    if (!files.length) return;
+    try {
+      const compressed = await Promise.all(files.map(compressImageFile));
+      setPhotos((prev) => [...prev, ...compressed].slice(0, 4));
+    } catch {
+      setError(
+        t(
+          'No se pudo procesar alguna de las imágenes seleccionadas.',
+          'Could not process one of the selected images.'
+        )
+      );
+    }
+    e.target.value = '';
+  }
+
+  // Paso 1: Envía la solicitud directamente al taller para evaluación técnica real
+  async function handleSubmitForEvaluation(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setSubmittingRequest(true);
+    try {
+      const res = await apiFetch<{ order: RepairOrder }>('/api/orders', {
+        method: 'POST',
+        body: JSON.stringify({
+          pendingEvaluation: true,
+          customerName: customerName || user?.name,
+          customerEmail: customerEmail || user?.email,
+          customerPhone: customerPhone || user?.phone || undefined,
+          device: {
+            category,
+            brand,
+            model,
+            serialNumber: serialNumber || undefined,
+            issueDescription,
+            photoDataUrls: photos,
+          },
+        }),
+      });
+      setActiveOrder(res.order);
+      setStep(2);
+      if (typeof window !== 'undefined') {
+        window.history.replaceState(
+          null,
+          '',
+          `/diagnose?order=${encodeURIComponent(res.order.orderNumber)}`
+        );
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : t(
+              'No se pudo enviar tu equipo a evaluación técnica.',
+              'Could not submit your device for technical evaluation.'
+            )
+      );
+    } finally {
+      setSubmittingRequest(false);
+    }
+  }
+
+  // Paso 2B: Cliente decide Continuar a la entrega o Rechazar oferta
+  async function handleOfferDecision(decision: 'APPROVED' | 'REJECTED') {
+    if (!activeOrder) return;
+    setError(null);
+    setSubmittingDecision(true);
+    try {
+      const res = await apiFetch<{ order: RepairOrder }>(
+        `/api/orders/${encodeURIComponent(activeOrder.orderNumber)}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ decision }),
+        }
+      );
+      setActiveOrder(res.order);
+      if (decision === 'APPROVED') {
+        setStep(3);
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : t(
+              'No se pudo registrar tu respuesta sobre la oferta.',
+              'Could not record your decision on the offer.'
+            )
+      );
+    } finally {
+      setSubmittingDecision(false);
+    }
+  }
+
+  // Paso 3: Cliente elige método de envío / entrega y confirma la orden (o solicita tarifa local)
+  async function handleConfirmFulfillment(e: React.FormEvent) {
+    e.preventDefault();
+    if (!activeOrder) return;
+    setError(null);
+    setConfirmingFulfillment(true);
+    try {
+      const resolvedDelivery = fulfillmentForm.sameLocalAddress
+        ? fulfillmentForm.pickupAddress
+        : fulfillmentForm.deliveryAddress;
+
+      const res = await apiFetch<{
+        order: RepairOrder;
+        awaitingLocalPickupAgreement?: boolean;
+      }>(
+        `/api/orders/${encodeURIComponent(activeOrder.orderNumber)}/fulfillment`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            fulfillmentMethod,
+            customerName,
+            customerEmail,
+            customerPhone: customerPhone || undefined,
+            shippingAddress:
+              fulfillmentMethod === 'UPS_SHIPPING'
+                ? {
+                    streetAddress: fulfillmentForm.streetAddress,
+                    city: fulfillmentForm.city,
+                    state: fulfillmentForm.stateCode,
+                    zipCode: fulfillmentForm.zipCode,
+                  }
+                : undefined,
+            localPickup:
+              fulfillmentMethod === 'LOCAL_PICKUP'
+                ? {
+                    pickupAddress: fulfillmentForm.pickupAddress,
+                    deliveryAddress: resolvedDelivery,
+                    sameAddress: fulfillmentForm.sameLocalAddress,
+                  }
+                : undefined,
+          }),
+        }
+      );
+      setActiveOrder(res.order);
+      setEditingLocalAddresses(false);
+      if (
+        res.awaitingLocalPickupAgreement ||
+        (res.order.fulfillmentMethod === 'LOCAL_PICKUP' &&
+          res.order.localPickup?.status !== 'MUTUALLY_ACCEPTED')
+      ) {
+        // Permanece en Paso 3 hasta que el técnico establezca la tarifa y ambos acepten
+        return;
+      }
+      setStep(4);
+      router.replace(`/track/${encodeURIComponent(res.order.orderNumber)}`);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : t(
+              'No se pudo confirmar la entrega de tu orden.',
+              'Could not confirm delivery for your order.'
+            )
+      );
+    } finally {
+      setConfirmingFulfillment(false);
+    }
+  }
+
+  // Paso 3 (Retiro/Entrega Local): Cliente acepta o rechaza la tarifa establecida por el técnico
+  async function handleClientLocalPickupDecision(decision: 'ACCEPT' | 'DECLINE') {
+    if (!activeOrder) return;
+    setError(null);
+    setRespondingLocalPickup(true);
+    try {
+      const res = await apiFetch<{ order: RepairOrder }>(
+        `/api/orders/${encodeURIComponent(activeOrder.orderNumber)}/local-pickup`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            action: decision === 'ACCEPT' ? 'CLIENT_ACCEPT' : 'CLIENT_DECLINE',
+          }),
+        }
+      );
+      setActiveOrder(res.order);
+      if (
+        decision === 'ACCEPT' &&
+        res.order.localPickup?.status === 'MUTUALLY_ACCEPTED'
+      ) {
+        setStep(4);
+        router.replace(`/track/${encodeURIComponent(res.order.orderNumber)}`);
+      } else if (decision === 'DECLINE') {
+        setEditingLocalAddresses(true);
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : t(
+              'No se pudo procesar tu respuesta sobre la tarifa local.',
+              'Could not process your response on the local fee.'
+            )
+      );
+    } finally {
+      setRespondingLocalPickup(false);
+    }
+  }
+
+  function resetForNewRequest() {
+    setActiveOrder(null);
+    setBrand('');
+    setModel('');
+    setSerialNumber('');
+    setIssueDescription('');
+    setPhotos([]);
+    setError(null);
+    setStep(1);
+    if (typeof window !== 'undefined') {
+      window.history.replaceState(null, '', '/diagnose');
+    }
+  }
+
+  const stepsMeta = [
+    { num: 1, title: t('Equipo y Foto', 'Device & Photo') },
+    { num: 2, title: t('Evaluación', 'Evaluation') },
+    { num: 3, title: t('Envío / Taller', 'Shipping / Lab') },
+    { num: 4, title: t('Línea de Tiempo', 'Live Timeline') },
+  ];
+
+  const confirmedFinalPrice =
+    activeOrder?.quote.finalPriceUsd ?? activeOrder?.quote.minPriceUsd ?? 0;
+
+  if (loadingOrder) {
+    return (
+      <div className="rounded-3xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500 shadow-kickoff">
+        <RefreshCw className="mx-auto h-6 w-6 animate-spin text-snap-green-dark" />
+        <p className="mt-3 font-semibold">
+          {t('Cargando el estado de tu evaluación...', 'Loading your evaluation status...')}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="no-print rounded-3xl border border-slate-200 bg-white p-4 shadow-kickoff">
+        <div className="grid grid-cols-4 gap-2">
+          {stepsMeta.map((s) => {
+            const active = step === s.num;
+            const done = step > s.num;
+            return (
+              <div
+                key={s.num}
+                className="flex flex-col items-center text-center sm:flex-row sm:gap-2.5 sm:text-left"
+              >
+                <span
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-extrabold transition ${
+                    done
+                      ? 'bg-snap-green text-slate-950'
+                      : active
+                        ? 'bg-slate-950 text-white'
+                        : 'bg-slate-100 text-slate-400'
+                  }`}
+                >
+                  {done ? <CheckCircle2 className="h-4 w-4" /> : s.num}
+                </span>
+                <span
+                  className={`mt-1 text-[11px] font-bold sm:mt-0 sm:text-xs ${
+                    active || done ? 'text-slate-900' : 'text-slate-400'
+                  }`}
+                >
+                  {s.title}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {error && (
+        <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+          {error}
+        </div>
+      )}
+
+      {/* ================= PASO 1 ================= */}
+      {step === 1 && (
+        <form
+          onSubmit={handleSubmitForEvaluation}
+          className="space-y-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-kickoff sm:p-8"
+        >
+          <div>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-snap-green-soft px-3 py-1 text-xs font-bold text-snap-green-dark">
+              <ClipboardCheck className="h-3.5 w-3.5" />
+              {t('Paso 1 · Registro del Equipo', 'Step 1 · Device Intake')}
+            </span>
+            <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-950">
+              {t('¿Qué equipo deseas reparar?', 'Which device needs repair?')}
+            </h2>
+            <p className="mt-1 text-sm text-slate-500">
+              {t(
+                'Selecciona la categoría, sube fotos del daño y describe la falla. Un técnico evaluará tu dispositivo en detalle y te enviará los pasos y el precio final.',
+                'Select the category, upload damage photos, and describe the issue. A technician will evaluate your device in depth and send you the exact steps and final price.'
+              )}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+            {DEVICE_CATEGORIES.map((item) => {
+              const selected = category === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => setCategory(item.key)}
+                  className={`rounded-2xl border p-3.5 text-left transition ${
+                    selected
+                      ? 'border-snap-green bg-snap-green-soft ring-2 ring-snap-green/25'
+                      : 'border-slate-200 bg-white hover:border-slate-300'
+                  }`}
+                >
+                  <p className="text-sm font-extrabold text-slate-950">
+                    {locale === 'en' ? item.labelEn : item.label}
+                  </p>
+                  <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-slate-500">
+                    {item.examples}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div>
+              <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                {t('Marca *', 'Brand *')}
+              </label>
+              <input
+                type="text"
+                required
+                value={brand}
+                onChange={(e) => setBrand(e.target.value)}
+                placeholder="Sony, Apple, ASUS, LG"
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-snap-green focus:ring-2 focus:ring-snap-green/20"
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                {t('Modelo exacto *', 'Exact Model *')}
+              </label>
+              <input
+                type="text"
+                required
+                value={model}
+                onChange={(e) => setModel(e.target.value)}
+                placeholder="PS5 Slim, MacBook Pro M3"
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-snap-green focus:ring-2 focus:ring-snap-green/20"
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                {t('Número de serie (opcional)', 'Serial Number (optional)')}
+              </label>
+              <input
+                type="text"
+                value={serialNumber}
+                onChange={(e) => setSerialNumber(e.target.value)}
+                placeholder="CFI-2015 / C02..."
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-snap-green focus:ring-2 focus:ring-snap-green/20"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="text-xs font-bold text-slate-700">
+                {t(
+                  'Fotos del daño (hasta 4 imágenes · opcional)',
+                  'Damage photos (up to 4 images · optional)'
+                )}
+              </label>
+              <span className="text-xs font-semibold text-slate-400">
+                {photos.length}/4 {t('fotos', 'photos')}
+              </span>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={liveCameraOpen ? stopLiveCamera : startLiveCamera}
+                className="flex items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-snap-green-border bg-snap-green-soft/60 px-4 py-4 text-sm font-bold text-snap-green-dark transition hover:border-snap-green hover:bg-snap-green-soft"
+              >
+                <Camera className="h-5 w-5" />
+                {liveCameraOpen
+                  ? t('Cerrar Cámara en Vivo', 'Close Live Camera')
+                  : t('Abrir Cámara en Vivo', 'Open Live Camera')}
+              </button>
+
+              <label className="flex cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50 px-4 py-4 text-sm font-bold text-slate-700 transition hover:border-snap-green hover:text-snap-green-dark">
+                <Upload className="h-5 w-5" />
+                {t('Subir / Tomar Foto (Móvil)', 'Upload / Take Photo (Mobile)')}
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  multiple
+                  onChange={handleFileInput}
+                  className="hidden"
+                />
+              </label>
+            </div>
+
+            {cameraNotice && (
+              <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+                {cameraNotice}
+              </p>
+            )}
+
+            {liveCameraOpen && (
+              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-950 p-3">
+                <video
+                  ref={videoRef}
+                  playsInline
+                  muted
+                  className="mx-auto max-h-72 w-full rounded-xl object-cover"
+                />
+                <div className="mt-3 flex justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={captureFromLiveCamera}
+                    className="inline-flex items-center gap-2 rounded-full bg-snap-green px-6 py-2.5 text-xs font-extrabold text-slate-950 transition hover:bg-snap-green-dark hover:text-white"
+                  >
+                    <Camera className="h-4 w-4" />
+                    {t('Capturar Foto', 'Capture Photo')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={stopLiveCamera}
+                    className="rounded-full bg-slate-800 px-4 py-2.5 text-xs font-semibold text-white hover:bg-slate-700"
+                  >
+                    {t('Cancelar', 'Cancel')}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {photos.length > 0 && (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {photos.map((src, idx) => (
+                  <div
+                    key={idx}
+                    className="group relative overflow-hidden rounded-2xl border border-slate-200"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={src}
+                      alt={`${t('Foto', 'Photo')} ${idx + 1}`}
+                      className="h-28 w-full object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPhotos((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                      aria-label={t('Eliminar foto', 'Remove photo')}
+                      className="absolute right-2 top-2 rounded-full bg-slate-950/80 p-1.5 text-white transition hover:bg-red-600"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs font-bold text-slate-700">
+              {t('Describe el problema o síntoma *', 'Describe the issue or symptom *')}
+            </label>
+            <textarea
+              required
+              minLength={8}
+              rows={4}
+              value={issueDescription}
+              onChange={(e) => setIssueDescription(e.target.value)}
+              placeholder={t(
+                'Ej. Mi PlayStation 5 sufrió un golpe en el cable HDMI, enciende con luz blanca pero no da señal de video...',
+                'e.g. My PlayStation 5 HDMI port was damaged, white light turns on but no video signal on TV...'
+              )}
+              className="w-full rounded-2xl border border-slate-200 p-4 text-sm text-slate-900 outline-none focus:border-snap-green focus:ring-2 focus:ring-snap-green/20"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={submittingRequest}
+            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-snap-green py-4 text-base font-extrabold text-slate-950 shadow-sm transition hover:bg-snap-green-dark hover:text-white disabled:opacity-60"
+          >
+            <ClipboardCheck className="h-5 w-5" />
+            {submittingRequest
+              ? t('Enviando al taller para evaluación...', 'Submitting to workshop for evaluation...')
+              : t('Solicitar Evaluación Técnica', 'Request Technical Evaluation')}
+          </button>
+        </form>
+      )}
+
+      {/* ================= PASO 2A: EN EVALUACIÓN POR NUESTROS TÉCNICOS ================= */}
+      {step === 2 &&
+        activeOrder &&
+        activeOrder.evaluationStatus === 'PENDING_EVALUATION' && (
+          <div className="space-y-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-kickoff sm:p-8">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-snap-green-soft px-3 py-1 text-xs font-extrabold text-snap-green-dark">
+                    <Clock className="h-3.5 w-3.5" />
+                    {t('Paso 2 · Evaluación en Curso', 'Step 2 · Evaluation in Progress')}
+                  </span>
+                  <span className="rounded-full bg-slate-950 px-3 py-1 font-mono text-xs font-bold text-snap-green">
+                    {activeOrder.orderNumber}
+                  </span>
+                </div>
+                <h2 className="mt-3 text-2xl font-black tracking-tight text-slate-950">
+                  {t(
+                    'Tu dispositivo está siendo evaluado por nuestros técnicos',
+                    'Your device is being evaluated by our technicians'
+                  )}
+                </h2>
+                <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-slate-600">
+                  {t(
+                    'Se mostrará el resultado de la evaluación en breve. Un técnico especializado revisará tu reporte y fotos a profundidad para definir los pasos exactos de reparación y el precio final del arreglo.',
+                    'The evaluation result will be shown shortly. A specialized technician will review your report and photos in depth to define the exact repair steps and final price.'
+                  )}
+                </p>
+              </div>
+            </div>
+
+            {/* Animación SnapFix del muñequito verde evaluando en el taller */}
+            <WorkshopEvaluationAnimation
+              technicianName={getDisplayTechnicianName(activeOrder)}
+              orderNumber={activeOrder.orderNumber}
+            />
+
+            {/* Resumen del equipo enviado */}
+            <div className="grid gap-3.5 sm:grid-cols-3">
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  {t('Equipo Registrado', 'Registered Device')}
+                </p>
+                <p className="mt-1 text-sm font-extrabold text-slate-950">
+                  {activeOrder.device.brand} {activeOrder.device.model}
+                </p>
+                <p className="text-xs font-semibold text-snap-green-dark">
+                  {getCategoryLabel(activeOrder.device.category, locale)}
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  {t('Estado de Revisión', 'Review Status')}
+                </p>
+                <p className="mt-1 flex items-center gap-1.5 text-sm font-extrabold text-slate-950">
+                  {getDisplayTechnicianName(activeOrder) ? (
+                    <>
+                      <UserCheck className="h-4 w-4 text-snap-green-dark" />
+                      {getDisplayTechnicianName(activeOrder)}
+                    </>
+                  ) : (
+                    <>
+                      <Clock className="h-4 w-4 text-snap-green-dark" />
+                      {t('Asignando técnico...', 'Assigning technician...')}
+                    </>
+                  )}
+                </p>
+                <p className="text-xs text-slate-500">
+                  {t('Actualización automática activa', 'Automatic live updates active')}
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  {t('Próximo Paso', 'Next Step')}
+                </p>
+                <p className="mt-1 text-sm font-extrabold text-slate-950">
+                  {t('Plan y Precio Final', 'Repair Plan & Final Price')}
+                </p>
+                <p className="text-xs text-slate-500">
+                  {t(
+                    'Tú decidirás si continuar o rechazar la oferta.',
+                    'You will decide whether to continue or decline the offer.'
+                  )}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+              <Link
+                href="/dashboard"
+                className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                {t('Ir a Mi Portal (puedes volver luego)', 'Go to My Portal (return anytime)')}
+              </Link>
+
+              <button
+                type="button"
+                disabled={refreshingEval}
+                onClick={() => void refreshEvaluationStatus(false)}
+                className="inline-flex items-center gap-2 rounded-2xl bg-snap-green px-6 py-3 text-sm font-extrabold text-slate-950 transition hover:bg-snap-green-dark hover:text-white disabled:opacity-60"
+              >
+                <RefreshCw className={`h-4 w-4 ${refreshingEval ? 'animate-spin' : ''}`} />
+                {refreshingEval
+                  ? t('Verificando resultado...', 'Checking result...')
+                  : t('Actualizar Estado de Evaluación', 'Refresh Evaluation Status')}
+              </button>
+            </div>
+          </div>
+        )}
+
+      {/* ================= PASO 2B: EVALUACIÓN APROBADA POR EL TÉCNICO -> CONTINUAR O RECHAZAR ================= */}
+      {step === 2 &&
+        activeOrder &&
+        (activeOrder.evaluationStatus === 'EVALUATION_APPROVED' ||
+          activeOrder.evaluationStatus === 'CLIENT_ACCEPTED') && (
+          <div className="space-y-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-kickoff sm:p-8">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-snap-green-soft px-3 py-1 text-xs font-extrabold text-snap-green-dark">
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    {t('Evaluación Técnica Aprobada', 'Approved Technical Evaluation')}
+                  </span>
+                  <span className="rounded-full bg-slate-950 px-3 py-1 font-mono text-xs font-bold text-snap-green">
+                    {activeOrder.orderNumber}
+                  </span>
+                </div>
+                <h2 className="mt-3 text-2xl font-extrabold text-slate-950">
+                  {getCategoryLabel(activeOrder.device.category, locale)} ·{' '}
+                  {activeOrder.device.brand} {activeOrder.device.model}
+                </h2>
+                {(getDisplayTechnicianName(activeOrder) ||
+                  activeOrder.evaluationApprovedByName) && (
+                  <p className="mt-1 text-xs font-semibold text-slate-500">
+                    {t('Técnico asignado:', 'Assigned technician:')}{' '}
+                    <strong className="text-slate-800">
+                      {getDisplayTechnicianName(activeOrder) ||
+                        activeOrder.evaluationApprovedByName}
+                    </strong>
+                  </p>
+                )}
+              </div>
+
+              <div className="rounded-2xl border-2 border-snap-green bg-snap-green-soft px-5 py-3.5 text-right">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-snap-green-deep">
+                  {t('Precio Final del Arreglo', 'Final Repair Price')}
+                </p>
+                <p className="text-3xl font-black text-slate-950">
+                  ${confirmedFinalPrice}{' '}
+                  <span className="text-sm font-bold text-slate-500">USD</span>
+                </p>
+                <p className="text-[11px] font-semibold text-slate-600">
+                  {t('Establecido por tu técnico', 'Set by your technician')}
+                </p>
+              </div>
+            </div>
+
+            <div
+              className={`grid gap-3.5 ${
+                activeOrder.diagnostic.microsolderingLikely ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
+              }`}
+            >
+              <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-snap-green-soft text-snap-green-dark">
+                  <AlertTriangle className="h-5 w-5" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    {t('Severidad', 'Severity')}
+                  </p>
+                  <p className="mt-0.5 text-base font-extrabold text-slate-950">
+                    {activeOrder.diagnostic.severity === 'CRITICAL'
+                      ? t('Crítica', 'Critical')
+                      : activeOrder.diagnostic.severity === 'HIGH'
+                        ? t('Alta', 'High')
+                        : activeOrder.diagnostic.severity === 'MEDIUM'
+                          ? t('Media', 'Medium')
+                          : t('Baja', 'Low')}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-snap-green-soft text-snap-green-dark">
+                  <Clock className="h-5 w-5" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    {t('Tiempo de Reparación', 'Turnaround Time')}
+                  </p>
+                  <p className="mt-0.5 text-base font-extrabold text-slate-950">
+                    {localizeEstimatedDays(activeOrder.diagnostic.estimatedDays, locale)}
+                  </p>
+                </div>
+              </div>
+
+              {activeOrder.diagnostic.microsolderingLikely && (
+                <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-snap-green-soft text-snap-green-dark">
+                    <Cpu className="h-5 w-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      {t('Requisito Especial', 'Special Requirement')}
+                    </p>
+                    <p className="mt-0.5 text-base font-extrabold text-slate-950">
+                      {t('Microsoldadura', 'Microsoldering')}
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <RepairPlanShowcase
+              diagnostic={activeOrder.diagnostic}
+              device={activeOrder.device}
+              deviceLabel={`${getCategoryLabel(activeOrder.device.category, locale)} · ${activeOrder.device.brand} ${activeOrder.device.model}`}
+            />
+
+            {/* Botones de decisión del cliente: Continuar a la entrega o Rechazar oferta */}
+            <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-2 sm:flex-row sm:items-center sm:justify-between">
+              <button
+                type="button"
+                disabled={submittingDecision}
+                onClick={() => void handleOfferDecision('REJECTED')}
+                className="inline-flex items-center justify-center gap-2 rounded-2xl border border-red-200 bg-red-50 px-6 py-3.5 text-sm font-extrabold text-red-700 transition hover:bg-red-600 hover:text-white disabled:opacity-60"
+              >
+                <XCircle className="h-4 w-4" />
+                {submittingDecision
+                  ? t('Procesando...', 'Processing...')
+                  : t('Rechazar Oferta', 'Decline Offer')}
+              </button>
+
+              <button
+                type="button"
+                disabled={submittingDecision}
+                onClick={() => void handleOfferDecision('APPROVED')}
+                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-snap-green px-7 py-3.5 text-sm font-extrabold text-slate-950 shadow-sm transition hover:bg-snap-green-dark hover:text-white disabled:opacity-60"
+              >
+                {submittingDecision
+                  ? t('Confirmando...', 'Confirming...')
+                  : t('Continuar a la Entrega', 'Continue to Delivery')}
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+      {/* ================= PASO 2C: OFERTA RECHAZADA POR EL CLIENTE ================= */}
+      {step === 2 &&
+        activeOrder &&
+        activeOrder.evaluationStatus === 'CLIENT_REJECTED' && (
+          <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-kickoff sm:p-10">
+            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-red-50 text-red-700">
+              <XCircle className="h-7 w-7" />
+            </span>
+            <h2 className="mt-4 text-2xl font-black text-slate-950">
+              {t('Oferta Rechazada', 'Offer Declined')}
+            </h2>
+            <p className="mx-auto mt-2 max-w-lg text-sm text-slate-600">
+              {t(
+                `Has rechazado la oferta de reparación para la orden ${activeOrder.orderNumber}. No se aplicará ningún cobro y la orden quedará archivada en tu historial.`,
+                `You declined the repair offer for order ${activeOrder.orderNumber}. No charge will be applied and the order remains archived in your history.`
+              )}
+            </p>
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
+              <Link
+                href="/dashboard"
+                className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
+              >
+                {t('Volver a Mi Portal', 'Back to My Portal')}
+              </Link>
+              <button
+                type="button"
+                onClick={resetForNewRequest}
+                className="inline-flex items-center gap-2 rounded-2xl bg-snap-green px-6 py-3 text-sm font-extrabold text-slate-950 transition hover:bg-snap-green-dark hover:text-white"
+              >
+                {t('Crear Nueva Solicitud', 'Create New Request')}
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+      {/* ================= PASO 3: ENVÍO / ENTREGA ================= */}
+      {step === 3 && activeOrder && (() => {
+        const inLocalNegotiation =
+          fulfillmentMethod === 'LOCAL_PICKUP' &&
+          activeOrder.fulfillmentMethod === 'LOCAL_PICKUP' &&
+          !editingLocalAddresses &&
+          (activeOrder.localPickup?.status === 'AWAITING_TECH_QUOTE' ||
+            activeOrder.localPickup?.status === 'AWAITING_CLIENT_ACCEPTANCE');
+
+        return (
+          <form
+            onSubmit={handleConfirmFulfillment}
+            className="space-y-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-kickoff sm:p-8"
+          >
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-snap-green-soft px-3 py-1 text-xs font-bold text-snap-green-dark">
+                <ScanBarcode className="h-3.5 w-3.5" />
+                {t('Paso 3 · Logística y Entrega', 'Step 3 · Logistics & Delivery')}
+              </span>
+              <h2 className="mt-2 text-2xl font-extrabold text-slate-950">
+                {t('¿Cómo nos harás llegar tu equipo?', 'How will you send us your device?')}
+              </h2>
+            </div>
+
+            <FulfillmentMethodSelector
+              method={fulfillmentMethod}
+              onSelectMethod={(next) => {
+                setFulfillmentMethod(next);
+                setError(null);
+              }}
+              workshopAddress={workshopAddress}
+              form={fulfillmentForm}
+              onChangeForm={(patch) =>
+                setFulfillmentForm((prev) => ({ ...prev, ...patch }))
+              }
+              activeOrder={activeOrder}
+              confirmedRepairPrice={confirmedFinalPrice}
+              editingLocalAddresses={editingLocalAddresses}
+              onEditLocalAddresses={setEditingLocalAddresses}
+              refreshingLocalPickup={refreshingEval}
+              onRefreshLocalPickup={() => void refreshEvaluationStatus(false)}
+              respondingLocalPickup={respondingLocalPickup}
+              onClientLocalPickupDecision={(decision) =>
+                void handleClientLocalPickupDecision(decision)
+              }
+            />
+
+            {!inLocalNegotiation && (
+              <>
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-700">
+                      {t('Tu nombre completo *', 'Full name *')}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                      placeholder={t('Tu nombre completo', 'Your full name')}
+                      className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-snap-green focus:ring-2 focus:ring-snap-green/20"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-700">
+                      {t('Correo electrónico *', 'Email address *')}
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      value={customerEmail}
+                      onChange={(e) => setCustomerEmail(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-snap-green focus:ring-2 focus:ring-snap-green/20"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-700">
+                      {t('Teléfono (opcional)', 'Phone (optional)')}
+                    </label>
+                    <input
+                      type="tel"
+                      value={customerPhone}
+                      onChange={(e) => setCustomerPhone(e.target.value)}
+                      placeholder="(402) 555-0194"
+                      className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-snap-green focus:ring-2 focus:ring-snap-green/20"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-snap-green-border bg-snap-green-soft/60 px-4 py-3 text-sm">
+                  <div className="flex items-center gap-2 font-extrabold text-slate-900">
+                    <DollarSign className="h-4 w-4 text-snap-green-dark" />
+                    {t('Precio final de reparación aprobado:', 'Approved final repair price:')} $
+                    {confirmedFinalPrice} USD
+                  </div>
+                </div>
+              </>
+            )}
+
+            <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
+              <button
+                type="button"
+                onClick={() => setStep(2)}
+                className="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                {t('Volver a la Evaluación', 'Back to Evaluation')}
+              </button>
+
+              {!inLocalNegotiation && (
+                <button
+                  type="submit"
+                  disabled={confirmingFulfillment}
+                  className="inline-flex items-center justify-center gap-2 rounded-2xl bg-snap-green px-7 py-3.5 text-sm font-extrabold text-slate-950 transition hover:bg-snap-green-dark hover:text-white disabled:opacity-60"
+                >
+                  {fulfillmentMethod === 'LOCAL_PICKUP' ? (
+                    <MapPin className="h-4 w-4" />
+                  ) : (
+                    <ScanBarcode className="h-4 w-4" />
+                  )}
+                  {confirmingFulfillment
+                    ? fulfillmentMethod === 'LOCAL_PICKUP'
+                      ? t('Enviando direcciones...', 'Submitting addresses...')
+                      : t('Confirmando orden...', 'Confirming order...')
+                    : fulfillmentMethod === 'LOCAL_PICKUP'
+                      ? t(
+                          'Enviar Direcciones y Solicitar Precio de Recogida/Entrega',
+                          'Submit Addresses & Request Pickup/Delivery Price'
+                        )
+                      : t(
+                          'Confirmar Entrega y Finalizar Orden',
+                          'Confirm Delivery & Finalize Order'
+                        )}
+                </button>
+              )}
+            </div>
+          </form>
+        );
+      })()}
+
+      {/* ================= PASO 4: REDIRECCIÓN INMEDIATA A ETAPA 2 · LÍNEA DE TIEMPO EN VIVO ================= */}
+      {step === 4 && activeOrder && (
+        <div className="rounded-3xl border border-snap-green bg-white p-10 text-center shadow-kickoff">
+          <RefreshCw className="mx-auto h-7 w-7 animate-spin text-snap-green-dark" />
+          <h2 className="mt-4 text-xl font-black text-slate-950">
+            {t('¡Orden confirmada! Abriendo Etapa 2...', 'Order confirmed! Opening Stage 2...')}
+          </h2>
+          <p className="mt-1.5 text-sm text-slate-600">
+            {t(
+              `Cargando la línea de tiempo en vivo y animación de tu orden ${activeOrder.orderNumber}.`,
+              `Loading the live timeline and animation for order ${activeOrder.orderNumber}.`
+            )}
+          </p>
+          <Link
+            href={`/track/${encodeURIComponent(activeOrder.orderNumber)}`}
+            className="mt-5 inline-flex items-center gap-2 rounded-2xl bg-snap-green px-6 py-3 text-sm font-extrabold text-slate-950 transition hover:bg-snap-green-dark hover:text-white"
+          >
+            {t('Ir a la Línea de Tiempo en Vivo', 'Go to Live Timeline')}
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+        </div>
+      )}
+    </div>
+  );
+}
