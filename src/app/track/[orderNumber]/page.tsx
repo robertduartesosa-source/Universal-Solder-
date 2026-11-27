@@ -149,7 +149,11 @@ export default function OrderTrackingDetailPage() {
           setOrder((prev) =>
             prev &&
             prev.updatedAt === nextOrder.updatedAt &&
-            prev.currentStage === nextOrder.currentStage
+            prev.currentStage === nextOrder.currentStage &&
+            prev.fulfillmentMethod === nextOrder.fulfillmentMethod &&
+            prev.localPickup?.status === nextOrder.localPickup?.status &&
+            Boolean(prev.localPickup?.devicePickedUp) ===
+              Boolean(nextOrder.localPickup?.devicePickedUp)
               ? prev
               : nextOrder
           );
@@ -202,7 +206,7 @@ export default function OrderTrackingDetailPage() {
     if (!rawOrderKey) return;
     return subscribeToOrdersSync({
       onSync: () => void loadOrder(true),
-      intervalMs: 5000,
+      intervalMs: 3000,
       orderNumberFilter: order?.orderNumber || rawOrderKey,
     });
   }, [loadOrder, order?.orderNumber, rawOrderKey]);
@@ -239,6 +243,17 @@ export default function OrderTrackingDetailPage() {
     );
   }
 
+  const canChangeFulfillment =
+    !order.archived &&
+    !order.deliveryConfirmation?.confirmed &&
+    order.evaluationStatus !== 'PENDING_EVALUATION' &&
+    order.evaluationStatus !== 'CLIENT_REJECTED' &&
+    (order.currentStage === 'ORDER_CREATED' ||
+      order.currentStage === 'IN_TRANSIT_RECEIVED') &&
+    !(order.fulfillmentMethod === 'LOCAL_PICKUP' && order.localPickup?.devicePickedUp);
+
+  const changeDeliveryHref = `/diagnose?order=${encodeURIComponent(order.orderNumber)}&editDelivery=1`;
+
   return (
     <div className="space-y-6">
       <div className="no-print flex flex-wrap items-center justify-between gap-3">
@@ -250,6 +265,15 @@ export default function OrderTrackingDetailPage() {
           {t('Volver al buscador', 'Back to search')}
         </Link>
         <div className="flex flex-wrap items-center gap-2">
+          {canChangeFulfillment && (
+            <Link
+              href={changeDeliveryHref}
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 py-1.5 text-xs font-bold text-slate-900 transition hover:border-snap-green hover:bg-snap-green-soft"
+            >
+              <ArrowLeft className="h-3.5 w-3.5 text-snap-green-dark" />
+              {t('Cambiar Método de Entrega', 'Change Delivery Method')}
+            </Link>
+          )}
           {(isOrderWarrantyAndReceiptUnlocked(order) || lookupType === 'WARRANTY') && (
             <button
               type="button"
@@ -586,6 +610,51 @@ export default function OrderTrackingDetailPage() {
               </Link>
             </div>
           )}
+          {/* Etapa 1 · Orden creada / Preparación de entrega (visible también si el técnico regresa a Etapa 1) */}
+          {order.currentStage === 'ORDER_CREATED' &&
+            order.evaluationStatus !== 'PENDING_EVALUATION' &&
+            order.evaluationStatus !== 'EVALUATION_APPROVED' &&
+            order.evaluationStatus !== 'CLIENT_REJECTED' && (
+              <div className="space-y-3 rounded-3xl border border-snap-green-border bg-white p-5 shadow-kickoff sm:p-6">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-lg font-black text-slate-950 sm:text-xl">
+                      {t(
+                        'Etapa 1 · Orden creada y preparación de entrega',
+                        'Stage 1 · Order Created & Delivery Setup'
+                      )}
+                    </h2>
+                    <p className="mt-0.5 text-xs text-slate-600 sm:text-sm">
+                      {t(
+                        'Tu orden está en la etapa inicial. Puedes revisar o cambiar tu método de entrega (Envío UPS, Retiro Local o Visita en el Taller) antes de continuar.',
+                        'Your order is in the initial stage. You can review or change your delivery method (UPS Shipping, Local Pickup, or Workshop Visit) before continuing.'
+                      )}
+                    </p>
+                  </div>
+                  <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-snap-green px-3 py-1 text-[11px] font-black uppercase tracking-wide text-slate-950">
+                    {t('Etapa 1 · Orden creada', 'Stage 1 · Order created')}
+                  </span>
+                </div>
+                {canChangeFulfillment && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-snap-green-border bg-snap-green-soft/50 px-4 py-3 text-xs">
+                    <p className="font-semibold text-slate-700">
+                      {t(
+                        '¿Deseas regresar y cambiar cómo entregarás tu dispositivo?',
+                        'Want to go back and change how you will deliver your device?'
+                      )}
+                    </p>
+                    <Link
+                      href={changeDeliveryHref}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-snap-green px-3.5 py-2 text-xs font-extrabold text-slate-950 transition hover:bg-snap-green-dark hover:text-white"
+                    >
+                      <ArrowLeft className="h-3.5 w-3.5" />
+                      {t('Cambiar Método de Entrega', 'Change Delivery Method')}
+                    </Link>
+                  </div>
+                )}
+              </div>
+            )}
+
           {/* Etapa 2 · Retiro Local en 2 sub-etapas sincronizadas: 1) Ida a recoger · 2) De regreso al taller */}
           {order.fulfillmentMethod === 'LOCAL_PICKUP' &&
             order.currentStage === 'IN_TRANSIT_RECEIVED' && (() => {
@@ -651,6 +720,23 @@ export default function OrderTrackingDetailPage() {
                       collapsible
                     />
                   )}
+                  {canChangeFulfillment && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-snap-green-border bg-snap-green-soft/50 px-4 py-3 text-xs">
+                      <p className="font-semibold text-slate-700">
+                        {t(
+                          '¿Prefieres cambiar direcciones o elegir Envío UPS / Visita en el Taller?',
+                          'Prefer to update addresses or switch to UPS Shipping / Workshop Visit?'
+                        )}
+                      </p>
+                      <Link
+                        href={changeDeliveryHref}
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-snap-green px-3.5 py-2 text-xs font-extrabold text-slate-950 transition hover:bg-snap-green-dark hover:text-white"
+                      >
+                        <ArrowLeft className="h-3.5 w-3.5" />
+                        {t('Cambiar Método de Entrega', 'Change Delivery Method')}
+                      </Link>
+                    </div>
+                  )}
                 </div>
               );
             })()}
@@ -696,6 +782,23 @@ export default function OrderTrackingDetailPage() {
                   method="UPS_SHIPPING"
                   workshopAddress={workshopAddress}
                 />
+                {canChangeFulfillment && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-snap-green-border bg-snap-green-soft/50 px-4 py-3 text-xs">
+                    <p className="font-semibold text-slate-700">
+                      {t(
+                        '¿Prefieres cambiar a Retiro Local o traer tu equipo directamente al taller?',
+                        'Prefer to switch to Local Pickup or drop off your device directly at the workshop?'
+                      )}
+                    </p>
+                    <Link
+                      href={changeDeliveryHref}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-snap-green px-3.5 py-2 text-xs font-extrabold text-slate-950 transition hover:bg-snap-green-dark hover:text-white"
+                    >
+                      <ArrowLeft className="h-3.5 w-3.5" />
+                      {t('Cambiar Método de Entrega', 'Change Delivery Method')}
+                    </Link>
+                  </div>
+                )}
               </div>
             )}
 
@@ -726,7 +829,7 @@ export default function OrderTrackingDetailPage() {
                   method="OMAHA_DROPOFF"
                   workshopAddress={workshopAddress}
                 />
-                {order.evaluationStatus === 'CLIENT_ACCEPTED' && (
+                {canChangeFulfillment && (
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-snap-green-border bg-snap-green-soft/50 px-4 py-3 text-xs">
                     <p className="font-semibold text-slate-700">
                       {t(
@@ -735,10 +838,11 @@ export default function OrderTrackingDetailPage() {
                       )}
                     </p>
                     <Link
-                      href={`/diagnose?order=${encodeURIComponent(order.orderNumber)}`}
+                      href={changeDeliveryHref}
                       className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-snap-green px-3.5 py-2 text-xs font-extrabold text-slate-950 transition hover:bg-snap-green-dark hover:text-white"
                     >
-                      {t('Elegir / Cambiar Entrega', 'Choose / Change Delivery')}
+                      <ArrowLeft className="h-3.5 w-3.5" />
+                      {t('Cambiar Método de Entrega', 'Change Delivery Method')}
                     </Link>
                   </div>
                 )}
@@ -1263,6 +1367,15 @@ export default function OrderTrackingDetailPage() {
                     {t('Microsoldadura', 'Microsoldering')}
                   </span>
                 </p>
+              )}
+              {canChangeFulfillment && (
+                <Link
+                  href={changeDeliveryHref}
+                  className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-[11px] font-extrabold text-slate-900 transition hover:border-snap-green hover:bg-snap-green-soft"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5 text-snap-green-dark" />
+                  {t('Cambiar Método de Entrega', 'Change Delivery Method')}
+                </Link>
               )}
             </div>
           </div>

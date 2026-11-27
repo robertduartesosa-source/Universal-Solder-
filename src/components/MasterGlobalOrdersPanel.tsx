@@ -418,7 +418,8 @@ export default function MasterGlobalOrdersPanel({
 
   async function handleUpdateStage(
     targetStage: OrderStage,
-    scannedVia: ScanMethod = 'MANUAL'
+    scannedVia: ScanMethod = 'MANUAL',
+    isStepBack = false
   ) {
     if (!selectedOrder) return;
     setUpdatingStage(true);
@@ -427,6 +428,18 @@ export default function MasterGlobalOrdersPanel({
       const parsedPrice = finalPriceInput.trim()
         ? Number(finalPriceInput.trim())
         : undefined;
+      const payload = isStepBack
+        ? {
+            nextStage: targetStage,
+            scannedVia,
+          }
+        : {
+            nextStage: targetStage,
+            note: noteInput.trim() || undefined,
+            scannedVia,
+            finalPriceUsd: parsedPrice && parsedPrice > 0 ? parsedPrice : undefined,
+            technicianNotes: techNotesInput.trim() || undefined,
+          };
       const res = await apiFetch<{
         order: RepairOrder;
         deliveryEmailSent?: boolean;
@@ -434,13 +447,7 @@ export default function MasterGlobalOrdersPanel({
         `/api/orders/${encodeURIComponent(selectedOrder.orderNumber)}/stage`,
         {
           method: 'PATCH',
-          body: JSON.stringify({
-            nextStage: targetStage,
-            note: noteInput.trim() || undefined,
-            scannedVia,
-            finalPriceUsd: parsedPrice && parsedPrice > 0 ? parsedPrice : undefined,
-            technicianNotes: techNotesInput.trim() || undefined,
-          }),
+          body: JSON.stringify(payload),
         }
       );
       if (res.order.archived) {
@@ -448,13 +455,19 @@ export default function MasterGlobalOrdersPanel({
       } else {
         replaceOrder(res.order);
       }
-      setNoteInput('');
+      if (!isStepBack) {
+        setNoteInput('');
+      }
       const stageDef = getStageDefinition(targetStage, res.order.fulfillmentMethod);
       const stageLabel = locale === 'en' ? stageDef.labelEn : stageDef.label;
       setFeedback({
         type: 'success',
-        text:
-          targetStage === 'READY_OR_SHIPPED' && res.deliveryEmailSent
+        text: isStepBack
+          ? t(
+              `Orden ${res.order.orderNumber} regresada a la etapa anterior: "${stageLabel}".`,
+              `Order ${res.order.orderNumber} reverted to previous stage: "${stageLabel}".`
+            )
+          : targetStage === 'READY_OR_SHIPPED' && res.deliveryEmailSent
             ? t(
                 `Orden ${res.order.orderNumber} marcada como "${stageLabel}". Se envió correo al cliente para confirmar su recepción.`,
                 `Order ${res.order.orderNumber} marked as "${stageLabel}". Confirmation email sent to client.`
@@ -844,16 +857,16 @@ export default function MasterGlobalOrdersPanel({
                             </span>
                           )}
 
-                          {isInTransit && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold text-slate-600">
-                              <Truck className="h-3 w-3" />
-                              {item.fulfillmentMethod === 'UPS_SHIPPING'
+                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold text-slate-600">
+                            <Truck className="h-3 w-3 text-snap-green-dark" />
+                            {item.fulfillmentMethod === 'UPS_SHIPPING'
+                              ? isInTransit
                                 ? t('En camino · UPS', 'In transit · UPS')
-                                : item.fulfillmentMethod === 'LOCAL_PICKUP'
-                                  ? t('Retiro Local', 'Local Pickup')
-                                  : t('Visita en Taller', 'Workshop Visit')}
-                            </span>
-                          )}
+                                : t('Envío UPS', 'UPS Shipping')
+                              : item.fulfillmentMethod === 'LOCAL_PICKUP'
+                                ? t('Retiro Local', 'Local Pickup')
+                                : t('Visita en Taller', 'Workshop Visit')}
+                          </span>
                         </div>
 
                         <div
@@ -986,6 +999,14 @@ export default function MasterGlobalOrdersPanel({
                     )}
                     <span className="rounded-full bg-snap-green-soft px-3 py-1 text-xs font-bold text-snap-green-dark">
                       {getCategoryLabel(selectedOrder.device.category, locale)}
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-800">
+                      <Truck className="h-3.5 w-3.5 text-snap-green-dark" />
+                      {selectedOrder.fulfillmentMethod === 'UPS_SHIPPING'
+                        ? t('Envío UPS', 'UPS Shipping')
+                        : selectedOrder.fulfillmentMethod === 'LOCAL_PICKUP'
+                          ? t('Retiro y Entrega Local', 'Local Pickup & Delivery')
+                          : t('Visita en el Taller', 'Workshop Visit')}
                     </span>
                     {selectedOrder.shippingLabel?.upsTrackingNumber && (
                       <span className="rounded-full bg-slate-100 px-2.5 py-1 font-mono text-[11px] font-bold text-slate-700">
@@ -1218,7 +1239,7 @@ export default function MasterGlobalOrdersPanel({
                                     setUpdatingStage(false);
                                   }
                                 } else if (prevStageKey) {
-                                  void handleUpdateStage(prevStageKey, 'MANUAL');
+                                  void handleUpdateStage(prevStageKey, 'MANUAL', true);
                                 }
                               }}
                               className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-slate-300 bg-white px-4 py-3 text-xs font-extrabold text-slate-800 transition hover:border-snap-green hover:text-snap-green-dark disabled:opacity-50"

@@ -23,6 +23,8 @@ import {
   Archive,
   RefreshCw,
   PackageCheck,
+  Truck,
+  MapPin,
 } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
 import { useLanguage } from '@/components/LanguageProvider';
@@ -209,7 +211,7 @@ function AdminWorkshopContent() {
     if (!isStaff) return;
     return subscribeToOrdersSync({
       onSync: () => void silentRefreshOrders(),
-      intervalMs: 6000,
+      intervalMs: 4000,
     });
   }, [isStaff, silentRefreshOrders]);
 
@@ -474,7 +476,8 @@ function AdminWorkshopContent() {
   async function handleUpdateStage(
     targetStage: OrderStage,
     scannedVia: ScanMethod = 'BARCODE_SCANNER',
-    targetOrder: RepairOrder | null = selectedOrder
+    targetOrder: RepairOrder | null = selectedOrder,
+    isStepBack = false
   ) {
     if (!targetOrder) return;
     setUpdating(true);
@@ -483,6 +486,18 @@ function AdminWorkshopContent() {
       const parsedPrice = finalPriceInput.trim()
         ? Number(finalPriceInput.trim())
         : undefined;
+      const payload = isStepBack
+        ? {
+            nextStage: targetStage,
+            scannedVia,
+          }
+        : {
+            nextStage: targetStage,
+            note: noteInput.trim() || undefined,
+            scannedVia,
+            finalPriceUsd: parsedPrice && parsedPrice > 0 ? parsedPrice : undefined,
+            technicianNotes: techNotesInput.trim() || undefined,
+          };
       const res = await apiFetch<{
         order: RepairOrder;
         deliveryEmailSent?: boolean;
@@ -490,24 +505,24 @@ function AdminWorkshopContent() {
         `/api/orders/${encodeURIComponent(targetOrder.orderNumber)}/stage`,
         {
           method: 'PATCH',
-          body: JSON.stringify({
-            nextStage: targetStage,
-            note: noteInput.trim() || undefined,
-            scannedVia,
-            finalPriceUsd: parsedPrice && parsedPrice > 0 ? parsedPrice : undefined,
-            technicianNotes: techNotesInput.trim() || undefined,
-          }),
+          body: JSON.stringify(payload),
         }
       );
 
       applyUpdatedOrder(res.order);
-      setNoteInput('');
+      if (!isStepBack) {
+        setNoteInput('');
+      }
       const stageDef = getStageDefinition(targetStage, res.order.fulfillmentMethod);
       const stageLabel = locale === 'en' ? stageDef.labelEn : stageDef.label;
       setFeedback({
         type: 'success',
-        text:
-          targetStage === 'READY_OR_SHIPPED' && res.deliveryEmailSent
+        text: isStepBack
+          ? t(
+              `Orden ${res.order.orderNumber} regresada a la etapa anterior: "${stageLabel}".`,
+              `Order ${res.order.orderNumber} reverted to previous stage: "${stageLabel}".`
+            )
+          : targetStage === 'READY_OR_SHIPPED' && res.deliveryEmailSent
             ? t(
                 `Orden ${res.order.orderNumber} marcada como "${stageLabel}". Se envió correo al cliente para confirmar su recepción.`,
                 `Order ${res.order.orderNumber} marked as "${stageLabel}". Confirmation email sent to client.`
@@ -931,6 +946,24 @@ function AdminWorkshopContent() {
                               {t('Disponible', 'Available')}
                             </span>
                           )}
+                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold text-slate-700">
+                            {item.fulfillmentMethod === 'UPS_SHIPPING' ? (
+                              <>
+                                <Truck className="h-3 w-3 text-snap-green-dark" />
+                                {t('Envío UPS', 'UPS Shipping')}
+                              </>
+                            ) : item.fulfillmentMethod === 'LOCAL_PICKUP' ? (
+                              <>
+                                <MapPin className="h-3 w-3 text-snap-green-dark" />
+                                {t('Retiro Local', 'Local Pickup')}
+                              </>
+                            ) : (
+                              <>
+                                <Wrench className="h-3 w-3 text-snap-green-dark" />
+                                {t('Visita en Taller', 'Workshop Visit')}
+                              </>
+                            )}
+                          </span>
                         </div>
 
                         {/* Acciones rápidas en cada orden de la cola */}
@@ -1058,6 +1091,27 @@ function AdminWorkshopContent() {
                     )}
                     <span className="rounded-full bg-snap-green-soft px-3 py-1 text-xs font-bold text-snap-green-dark">
                       {getCategoryLabel(activeOrder.device.category, locale)}
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-800">
+                      {activeOrder.fulfillmentMethod === 'UPS_SHIPPING' ? (
+                        <>
+                          <Truck className="h-3.5 w-3.5 text-snap-green-dark" />
+                          {t('Envío UPS', 'UPS Shipping')}
+                          {activeOrder.shippingLabel?.upsTrackingNumber
+                            ? ` · ${activeOrder.shippingLabel.upsTrackingNumber}`
+                            : ''}
+                        </>
+                      ) : activeOrder.fulfillmentMethod === 'LOCAL_PICKUP' ? (
+                        <>
+                          <MapPin className="h-3.5 w-3.5 text-snap-green-dark" />
+                          {t('Retiro y Entrega Local', 'Local Pickup & Delivery')}
+                        </>
+                      ) : (
+                        <>
+                          <Wrench className="h-3.5 w-3.5 text-snap-green-dark" />
+                          {t('Visita en el Taller', 'Workshop Visit')}
+                        </>
+                      )}
                     </span>
                     {isSelectedClaimed ? (
                       <span className="inline-flex items-center gap-1 rounded-full bg-snap-green-soft px-3 py-1 text-xs font-extrabold text-snap-green-deep">
@@ -1312,7 +1366,7 @@ function AdminWorkshopContent() {
                                     setUpdating(false);
                                   }
                                 } else if (prevStageKey) {
-                                  void handleUpdateStage(prevStageKey, 'MANUAL', activeOrder);
+                                  void handleUpdateStage(prevStageKey, 'MANUAL', activeOrder, true);
                                 }
                               }}
                               className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-slate-300 bg-white px-4 py-3 text-xs font-extrabold text-slate-800 transition hover:border-snap-green hover:text-snap-green-dark disabled:opacity-50"

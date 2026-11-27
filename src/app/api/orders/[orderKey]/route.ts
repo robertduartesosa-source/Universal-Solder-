@@ -5,6 +5,12 @@ import { getRepository } from '@/lib/db';
 import { getRequestLocale, st } from '@/lib/i18n-server';
 import { isWarrantyKey, normalizeOrderKey } from '@/lib/order-key';
 
+export const dynamic = 'force-dynamic';
+
+const NO_STORE_HEADERS = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+};
+
 const quoteDecisionSchema = z.object({
   decision: z.enum(['APPROVED', 'REJECTED']),
 });
@@ -65,17 +71,23 @@ export async function GET(
     // Sincronización delta: si el cliente ya tiene esta versión exacta, devuelve <80 bytes
     // en lugar de retransmitir fotos base64 pesadas en cada refresco silencioso.
     if (sinceUpdatedAt && order.updatedAt === sinceUpdatedAt) {
-      return NextResponse.json({
-        unchanged: true,
-        updatedAt: order.updatedAt,
-        lookupType: warrantyScan ? 'WARRANTY' : 'ORDER',
-      });
+      return NextResponse.json(
+        {
+          unchanged: true,
+          updatedAt: order.updatedAt,
+          lookupType: warrantyScan ? 'WARRANTY' : 'ORDER',
+        },
+        { headers: NO_STORE_HEADERS }
+      );
     }
 
-    return NextResponse.json({
-      order,
-      lookupType: warrantyScan ? 'WARRANTY' : 'ORDER',
-    });
+    return NextResponse.json(
+      {
+        order,
+        lookupType: warrantyScan ? 'WARRANTY' : 'ORDER',
+      },
+      { headers: NO_STORE_HEADERS }
+    );
   } catch (error) {
     console.error('[GET /api/orders/[orderKey]]', error);
     return NextResponse.json(

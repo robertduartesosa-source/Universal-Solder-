@@ -72,12 +72,36 @@ async function compressImageFile(file: File): Promise<string> {
   });
 }
 
+function canEditDeliveryForOrder(order: RepairOrder): boolean {
+  if (order.archived || order.deliveryConfirmation?.confirmed) return false;
+  if (
+    order.evaluationStatus === 'PENDING_EVALUATION' ||
+    order.evaluationStatus === 'CLIENT_REJECTED'
+  ) {
+    return false;
+  }
+  if (
+    order.currentStage !== 'ORDER_CREATED' &&
+    order.currentStage !== 'IN_TRANSIT_RECEIVED'
+  ) {
+    return false;
+  }
+  if (
+    order.fulfillmentMethod === 'LOCAL_PICKUP' &&
+    order.localPickup?.devicePickedUp
+  ) {
+    return false;
+  }
+  return true;
+}
+
 export default function DeviceCaptureWizard() {
   const { user } = useAuth();
   const { locale, t } = useLanguage();
   const router = useRouter();
   const searchParams = useSearchParams();
   const requestedOrderKey = searchParams.get('order')?.trim() || '';
+  const editDeliveryMode = searchParams.get('editDelivery') === '1';
 
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [category, setCategory] = useState<DeviceCategory>('CONSOLE');
@@ -202,10 +226,20 @@ export default function DeviceCaptureWizard() {
           : {}),
       }));
     }
-    setEditingLocalAddresses(false);
+    const allowDeliveryEdit = editDeliveryMode && canEditDeliveryForOrder(loaded);
+    setEditingLocalAddresses(
+      allowDeliveryEdit &&
+        loaded.fulfillmentMethod === 'LOCAL_PICKUP' &&
+        loaded.localPickup?.status === 'MUTUALLY_ACCEPTED'
+    );
 
     if (jumpStep) {
-      if (loaded.evaluationStatus === 'FULFILLMENT_CONFIRMED' || !loaded.evaluationStatus) {
+      if (allowDeliveryEdit) {
+        setStep(3);
+      } else if (
+        loaded.evaluationStatus === 'FULFILLMENT_CONFIRMED' ||
+        !loaded.evaluationStatus
+      ) {
         setStep(4);
         router.replace(`/track/${encodeURIComponent(loaded.orderNumber)}`);
       } else if (loaded.evaluationStatus === 'CLIENT_ACCEPTED') {
@@ -214,7 +248,7 @@ export default function DeviceCaptureWizard() {
         setStep(2);
       }
     }
-  }, [router]);
+  }, [editDeliveryMode, router]);
 
   // Permite retomar cualquier orden en evaluación o con oferta aprobada vía /diagnose?order=SFX-...
   useEffect(() => {
@@ -262,7 +296,10 @@ export default function DeviceCaptureWizard() {
         );
         if (!res.unchanged && res.order) {
           setActiveOrder(res.order);
-          if (res.order.evaluationStatus === 'FULFILLMENT_CONFIRMED') {
+          if (
+            res.order.evaluationStatus === 'FULFILLMENT_CONFIRMED' &&
+            !(editDeliveryMode && step === 3)
+          ) {
             setStep(4);
             router.replace(`/track/${encodeURIComponent(res.order.orderNumber)}`);
           }
@@ -273,7 +310,7 @@ export default function DeviceCaptureWizard() {
         if (!silent) setRefreshingEval(false);
       }
     },
-    [activeOrder, router]
+    [activeOrder, editDeliveryMode, router, step]
   );
 
   useEffect(() => {
@@ -971,7 +1008,8 @@ export default function DeviceCaptureWizard() {
       {step === 2 &&
         activeOrder &&
         (activeOrder.evaluationStatus === 'EVALUATION_APPROVED' ||
-          activeOrder.evaluationStatus === 'CLIENT_ACCEPTED') && (
+          activeOrder.evaluationStatus === 'CLIENT_ACCEPTED' ||
+          activeOrder.evaluationStatus === 'FULFILLMENT_CONFIRMED') && (
           <div className="space-y-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-kickoff sm:p-8">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
@@ -1078,29 +1116,52 @@ export default function DeviceCaptureWizard() {
 
             {/* Botones de decisión del cliente: Continuar a la entrega o Rechazar oferta */}
             <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-2 sm:flex-row sm:items-center sm:justify-between">
-              <button
-                type="button"
-                disabled={submittingDecision}
-                onClick={() => void handleOfferDecision('REJECTED')}
-                className="inline-flex items-center justify-center gap-2 rounded-2xl border border-red-200 bg-red-50 px-6 py-3.5 text-sm font-extrabold text-red-700 transition hover:bg-red-600 hover:text-white disabled:opacity-60"
-              >
-                <XCircle className="h-4 w-4" />
-                {submittingDecision
-                  ? t('Procesando...', 'Processing...')
-                  : t('Rechazar Oferta', 'Decline Offer')}
-              </button>
+              {activeOrder.evaluationStatus === 'FULFILLMENT_CONFIRMED' ? (
+                <>
+                  <Link
+                    href={`/track/${encodeURIComponent(activeOrder.orderNumber)}`}
+                    className="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-200 px-6 py-3.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
+                  >
+                    <ArrowLeft className="h-4 w-4" />
+                    {t('Volver a la Línea de Tiempo', 'Back to Live Timeline')}
+                  </Link>
 
-              <button
-                type="button"
-                disabled={submittingDecision}
-                onClick={() => void handleOfferDecision('APPROVED')}
-                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-snap-green px-7 py-3.5 text-sm font-extrabold text-slate-950 shadow-sm transition hover:bg-snap-green-dark hover:text-white disabled:opacity-60"
-              >
-                {submittingDecision
-                  ? t('Confirmando...', 'Confirming...')
-                  : t('Continuar a la Entrega', 'Continue to Delivery')}
-                <ArrowRight className="h-4 w-4" />
-              </button>
+                  <button
+                    type="button"
+                    onClick={() => setStep(3)}
+                    className="inline-flex items-center justify-center gap-2 rounded-2xl bg-snap-green px-7 py-3.5 text-sm font-extrabold text-slate-950 shadow-sm transition hover:bg-snap-green-dark hover:text-white"
+                  >
+                    {t('Cambiar Método de Entrega', 'Change Delivery Method')}
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    disabled={submittingDecision}
+                    onClick={() => void handleOfferDecision('REJECTED')}
+                    className="inline-flex items-center justify-center gap-2 rounded-2xl border border-red-200 bg-red-50 px-6 py-3.5 text-sm font-extrabold text-red-700 transition hover:bg-red-600 hover:text-white disabled:opacity-60"
+                  >
+                    <XCircle className="h-4 w-4" />
+                    {submittingDecision
+                      ? t('Procesando...', 'Processing...')
+                      : t('Rechazar Oferta', 'Decline Offer')}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={submittingDecision}
+                    onClick={() => void handleOfferDecision('APPROVED')}
+                    className="inline-flex items-center justify-center gap-2 rounded-2xl bg-snap-green px-7 py-3.5 text-sm font-extrabold text-slate-950 shadow-sm transition hover:bg-snap-green-dark hover:text-white disabled:opacity-60"
+                  >
+                    {submittingDecision
+                      ? t('Confirmando...', 'Confirming...')
+                      : t('Continuar a la Entrega', 'Continue to Delivery')}
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                </>
+              )}
             </div>
           </div>
         )}
@@ -1150,19 +1211,43 @@ export default function DeviceCaptureWizard() {
           (activeOrder.localPickup?.status === 'AWAITING_TECH_QUOTE' ||
             activeOrder.localPickup?.status === 'AWAITING_CLIENT_ACCEPTANCE');
 
+        const isUpdatingExistingDelivery =
+          editDeliveryMode ||
+          activeOrder.evaluationStatus === 'FULFILLMENT_CONFIRMED';
+
         return (
           <form
             onSubmit={handleConfirmFulfillment}
             className="space-y-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-kickoff sm:p-8"
           >
             <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-snap-green-soft px-3 py-1 text-xs font-bold text-snap-green-dark">
-                <ScanBarcode className="h-3.5 w-3.5" />
-                {t('Paso 3 · Logística y Entrega', 'Step 3 · Logistics & Delivery')}
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-snap-green-soft px-3 py-1 text-xs font-bold text-snap-green-dark">
+                  <ScanBarcode className="h-3.5 w-3.5" />
+                  {isUpdatingExistingDelivery
+                    ? t('Cambiar Método de Entrega', 'Change Delivery Method')
+                    : t('Paso 3 · Logística y Entrega', 'Step 3 · Logistics & Delivery')}
+                </span>
+                <span className="rounded-full bg-slate-950 px-3 py-1 font-mono text-xs font-bold text-snap-green">
+                  {activeOrder.orderNumber}
+                </span>
+              </div>
               <h2 className="mt-2 text-2xl font-extrabold text-slate-950">
-                {t('¿Cómo nos harás llegar tu equipo?', 'How will you send us your device?')}
+                {isUpdatingExistingDelivery
+                  ? t(
+                      'Elige tu nuevo método de entrega',
+                      'Choose your new delivery method'
+                    )
+                  : t('¿Cómo nos harás llegar tu equipo?', 'How will you send us your device?')}
               </h2>
+              {isUpdatingExistingDelivery && (
+                <p className="mt-1 text-xs leading-relaxed text-slate-600 sm:text-sm">
+                  {t(
+                    'Al guardar, el cambio se actualizará de inmediato en tu línea de tiempo y en el panel de nuestro taller.',
+                    'When you save, the change will update immediately on your timeline and in our workshop dashboard.'
+                  )}
+                </p>
+              )}
             </div>
 
             <FulfillmentMethodSelector
@@ -1240,15 +1325,26 @@ export default function DeviceCaptureWizard() {
               </>
             )}
 
-            <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
-              <button
-                type="button"
-                onClick={() => setStep(2)}
-                className="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                {t('Volver a la Evaluación', 'Back to Evaluation')}
-              </button>
+            <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-wrap items-center gap-2">
+                {isUpdatingExistingDelivery && (
+                  <Link
+                    href={`/track/${encodeURIComponent(activeOrder.orderNumber)}`}
+                    className="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-300 bg-slate-50 px-5 py-3 text-sm font-bold text-slate-800 transition hover:border-snap-green hover:bg-snap-green-soft"
+                  >
+                    <ArrowLeft className="h-4 w-4" />
+                    {t('Volver a la Línea de Tiempo', 'Back to Timeline')}
+                  </Link>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setStep(2)}
+                  className="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  {t('Volver a la Evaluación', 'Back to Evaluation')}
+                </button>
+              </div>
 
               {!inLocalNegotiation && (
                 <button
@@ -1264,16 +1360,25 @@ export default function DeviceCaptureWizard() {
                   {confirmingFulfillment
                     ? fulfillmentMethod === 'LOCAL_PICKUP'
                       ? t('Enviando direcciones...', 'Submitting addresses...')
-                      : t('Confirmando orden...', 'Confirming order...')
+                      : isUpdatingExistingDelivery
+                        ? t('Actualizando entrega...', 'Updating delivery...')
+                        : t('Confirmando orden...', 'Confirming order...')
                     : fulfillmentMethod === 'LOCAL_PICKUP'
-                      ? t(
-                          'Enviar Direcciones y Solicitar Precio de Recogida/Entrega',
-                          'Submit Addresses & Request Pickup/Delivery Price'
-                        )
-                      : t(
-                          'Confirmar Entrega y Finalizar Orden',
-                          'Confirm Delivery & Finalize Order'
-                        )}
+                      ? isUpdatingExistingDelivery
+                        ? t(
+                            'Cambiar a Retiro Local y Solicitar Tarifa',
+                            'Switch to Local Pickup & Request Fee'
+                          )
+                        : t(
+                            'Enviar Direcciones y Solicitar Precio de Recogida/Entrega',
+                            'Submit Addresses & Request Pickup/Delivery Price'
+                          )
+                      : isUpdatingExistingDelivery
+                        ? t('Guardar Nuevo Método de Entrega', 'Save New Delivery Method')
+                        : t(
+                            'Confirmar Entrega y Finalizar Orden',
+                            'Confirm Delivery & Finalize Order'
+                          )}
                 </button>
               )}
             </div>

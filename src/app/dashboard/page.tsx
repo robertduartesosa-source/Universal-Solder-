@@ -127,7 +127,7 @@ function ClientDashboardContent() {
     void fetchClientOrders(false);
     return subscribeToOrdersSync({
       onSync: () => void fetchClientOrders(true),
-      intervalMs: 8000,
+      intervalMs: 5000,
     });
   }, [user, unverifiedEmail, checkingEmailStatus, fetchClientOrders]);
 

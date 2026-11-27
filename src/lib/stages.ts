@@ -639,7 +639,25 @@ export function localizeStatusEventNote(
     return 'Client declined the repair offer.';
   }
 
-  // 6. Confirmación de método de entrega / envío
+  // 6. Confirmación / cambio de método de entrega / envío
+  const upsChanged = cleaned.match(
+    /^Cliente cambió el método de entrega a Envío Nacional UPS \(([^)]+)\)\.?$/i
+  );
+  if (upsChanged) {
+    return `Client changed delivery method to UPS Ground Shipping (${upsChanged[1]}).`;
+  }
+  const localChanged = cleaned.match(
+    /^Cliente cambió el método de entrega a Retiro y Entrega Local \(Recogida: (.+?) · Entrega: (.+?)\)\. Esperando tarifa del técnico\.?$/i
+  );
+  if (localChanged) {
+    return `Client changed delivery method to Local Pickup & Delivery (Pickup: ${localChanged[1]} · Delivery: ${localChanged[2]}). Awaiting technician fee.`;
+  }
+  const workshopChanged = cleaned.match(
+    /^Cliente cambió el método de entrega a Visita en el Taller \(([^)]+)\)\.?$/i
+  );
+  if (workshopChanged) {
+    return `Client changed delivery method to Workshop Visit (${workshopChanged[1]}).`;
+  }
   const upsConfirmed = cleaned.match(
     /^Cliente confirmó entrega vía UPS Ground \(([^)]+)\) tras aprobar el precio final\.?$/i
   );
@@ -657,6 +675,16 @@ export function localizeStatusEventNote(
   );
   if (workshopConfirmed) {
     return `Client confirmed direct workshop visit (${workshopConfirmed[1]}).`;
+  }
+
+  // 6B. Retroceso de etapa por el técnico
+  const stageReverted = cleaned.match(/^Etapa regresada a:\s*(.+?)\.?$/i);
+  if (stageReverted) {
+    const def = getStageDefinition(stage, method);
+    return `Stage reverted to: ${def.labelEn}.`;
+  }
+  if (/^Regresado a sub-etapa de ida a recoger el dispositivo/i.test(cleaned)) {
+    return 'Reverted to outbound device pickup sub-stage.';
   }
 
   // 7. Acuerdo de Recogida y Entrega Local

@@ -268,7 +268,7 @@ export default function MasterAdminPage() {
     if (!isMaster) return;
     return subscribeToOrdersSync({
       onSync: () => void silentRefreshMasterOrders(),
-      intervalMs: 8000,
+      intervalMs: 5000,
     });
   }, [isMaster, silentRefreshMasterOrders]);
 

@@ -6,8 +6,19 @@ import { getRequestLocale, st } from '@/lib/i18n-server';
 import { syncDueRecurringMaintenanceOrders } from '@/lib/recurring-maintenance';
 import type { OrderStage, RepairOrder } from '@/types/snapfix';
 
+export const dynamic = 'force-dynamic';
+
+const NO_STORE_HEADERS = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+};
+
 function buildOrdersVersionSig(orders: RepairOrder[]): string {
-  return orders.map((o) => `${o.orderNumber}:${o.updatedAt}`).join('|');
+  return orders
+    .map(
+      (o) =>
+        `${o.orderNumber}:${o.updatedAt}:${o.currentStage}:${o.fulfillmentMethod}:${o.evaluationStatus ?? ''}:${o.localPickup?.status ?? ''}:${o.localPickup?.devicePickedUp ? '1' : '0'}`
+    )
+    .join('|');
 }
 
 function respondWithOrders(
@@ -17,12 +28,18 @@ function respondWithOrders(
 ) {
   const versionSig = buildOrdersVersionSig(orders);
   if (sinceSig !== null && sinceSig === versionSig) {
-    return NextResponse.json({ unchanged: true, versionSig });
+    return NextResponse.json(
+      { unchanged: true, versionSig },
+      { headers: NO_STORE_HEADERS }
+    );
   }
-  return NextResponse.json({
-    orders: summaryMode ? orders.map(toOrderSummary) : orders,
-    versionSig,
-  });
+  return NextResponse.json(
+    {
+      orders: summaryMode ? orders.map(toOrderSummary) : orders,
+      versionSig,
+    },
+    { headers: NO_STORE_HEADERS }
+  );
 }
 
 /**
@@ -198,7 +215,10 @@ export async function GET(request: Request) {
     }
 
     if (!session) {
-      return NextResponse.json({ orders: [], versionSig: '' });
+      return NextResponse.json(
+        { orders: [], versionSig: '' },
+        { headers: NO_STORE_HEADERS }
+      );
     }
 
     // Los clientes SIEMPRE ven TODAS sus órdenes, incluidas las archivadas por el taller/admin

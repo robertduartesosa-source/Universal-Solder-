@@ -33,11 +33,14 @@ import type {
   UpdateUserPatch,
 } from './index';
 
-const ORDERS_TTL_MS = 15_000;
-const USERS_TTL_MS = 30_000;
+const IS_SERVERLESS = Boolean(
+  process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME
+);
+const ORDERS_TTL_MS = IS_SERVERLESS ? 0 : 15_000;
+const USERS_TTL_MS = IS_SERVERLESS ? 5_000 : 30_000;
 const ADDRESS_TTL_MS = 300_000;
 const MARKETING_TTL_MS = 120_000;
-const APPOINTMENTS_TTL_MS = 20_000;
+const APPOINTMENTS_TTL_MS = IS_SERVERLESS ? 0 : 20_000;
 
 interface OrdersCacheEntry {
   list: RepairOrder[];
@@ -98,7 +101,12 @@ export class CachedRepository implements SnapFixRepository {
 
   private async getOrdersSnapshot(forceRefresh = false): Promise<OrdersCacheEntry> {
     const now = Date.now();
-    if (!forceRefresh && this.ordersCache && this.ordersCache.expiresAt > now) {
+    if (
+      !forceRefresh &&
+      ORDERS_TTL_MS > 0 &&
+      this.ordersCache &&
+      this.ordersCache.expiresAt > now
+    ) {
       return this.ordersCache;
     }
     if (!forceRefresh && this.ordersInFlight) {
@@ -469,7 +477,7 @@ export class CachedRepository implements SnapFixRepository {
   async findOrderByKey(orderKey: string): Promise<RepairOrder | null> {
     const key = normalizeOrderKey(orderKey);
     const now = Date.now();
-    if (this.ordersCache && this.ordersCache.expiresAt > now) {
+    if (ORDERS_TTL_MS > 0 && this.ordersCache && this.ordersCache.expiresAt > now) {
       const hit = this.ordersCache.byKey.get(key);
       if (hit) return hit;
       if (isWarrantyKey(key)) {
@@ -478,14 +486,16 @@ export class CachedRepository implements SnapFixRepository {
       }
     }
 
-    const singleHit = this.singleOrderByKey.get(key);
-    if (singleHit && singleHit.expiresAt > now) {
-      return singleHit.value;
-    }
-    if (isWarrantyKey(key)) {
-      const fallbackSingle = this.singleOrderByKey.get(key.replace(/^WAR-/, 'SFX-'));
-      if (fallbackSingle && fallbackSingle.expiresAt > now) {
-        return fallbackSingle.value;
+    if (ORDERS_TTL_MS > 0) {
+      const singleHit = this.singleOrderByKey.get(key);
+      if (singleHit && singleHit.expiresAt > now) {
+        return singleHit.value;
+      }
+      if (isWarrantyKey(key)) {
+        const fallbackSingle = this.singleOrderByKey.get(key.replace(/^WAR-/, 'SFX-'));
+        if (fallbackSingle && fallbackSingle.expiresAt > now) {
+          return fallbackSingle.value;
+        }
       }
     }
 
@@ -690,7 +700,11 @@ export class CachedRepository implements SnapFixRepository {
   }): Promise<MaintenanceAppointment[]> {
     const now = Date.now();
     let list: MaintenanceAppointment[];
-    if (this.appointmentsCache && this.appointmentsCache.expiresAt > now) {
+    if (
+      APPOINTMENTS_TTL_MS > 0 &&
+      this.appointmentsCache &&
+      this.appointmentsCache.expiresAt > now
+    ) {
       list = this.appointmentsCache.list;
     } else if (this.appointmentsInFlight) {
       list = await this.appointmentsInFlight;

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { getCurrentSession, isStaffRole } from '@/lib/auth';
 import { getRepository } from '@/lib/db';
 import { getRequestLocale, st } from '@/lib/i18n-server';
+import { hasDeviceReachedWorkshop } from '@/lib/warranty';
 
 const addressSchema = z.object({
   streetAddress: z.string().min(3),
@@ -104,6 +105,48 @@ export async function POST(
             locale,
             'Esta oferta fue rechazada. Crea una nueva solicitud si deseas reparar el equipo.',
             'This offer was declined. Create a new request if you still want to repair the device.'
+          ),
+        },
+        { status: 400 }
+      );
+    }
+
+    if (existing.archived || existing.deliveryConfirmation?.confirmed) {
+      return NextResponse.json(
+        {
+          error: st(
+            locale,
+            'Esta orden ya fue finalizada o archivada y no permite cambiar el método de entrega.',
+            'This order is already completed or archived and its delivery method can no longer be changed.'
+          ),
+        },
+        { status: 400 }
+      );
+    }
+
+    if (hasDeviceReachedWorkshop(existing)) {
+      return NextResponse.json(
+        {
+          error: st(
+            locale,
+            'Tu dispositivo ya ingresó al taller. Ya no es posible cambiar el método de entrega.',
+            'Your device has already arrived at the workshop. The delivery method can no longer be changed.'
+          ),
+        },
+        { status: 400 }
+      );
+    }
+
+    if (
+      existing.fulfillmentMethod === 'LOCAL_PICKUP' &&
+      existing.localPickup?.devicePickedUp
+    ) {
+      return NextResponse.json(
+        {
+          error: st(
+            locale,
+            'Tu dispositivo ya fue recogido por nuestro técnico rumbo al taller. Ya no es posible cambiar el método de entrega.',
+            'Your device has already been picked up by our technician on the way to the workshop. The delivery method can no longer be changed.'
           ),
         },
         { status: 400 }

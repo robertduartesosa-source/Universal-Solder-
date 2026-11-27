@@ -266,7 +266,7 @@ export default function TrackingPipeline({
                         </span>
                       )}
                     </div>
-                    {latestEvent ? (
+                    {(isCompleted || isCurrent) && latestEvent ? (
                       <span className="text-[11px] font-semibold text-slate-500">
                         {formatTimestamp(latestEvent.createdAt, locale)}
                       </span>

@@ -40,7 +40,7 @@ import {
   resolveOrderReceipt,
   resolveOrderWarranty,
 } from '@/lib/warranty';
-import { getStageDefinition } from '@/lib/stages';
+import { STAGE_INDEX_MAP, getStageDefinition } from '@/lib/stages';
 import {
   DEFAULT_WORKSHOP_ADDRESS,
   createUpsPrepaidLabel,
@@ -976,14 +976,31 @@ export class FirestoreRepository implements SnapFixRepository {
     if (!order) return null;
 
     const stageDef = getStageDefinition(input.nextStage, order.fulfillmentMethod);
+    const isSteppingBack =
+      (STAGE_INDEX_MAP[input.nextStage] ?? 0) <
+      (STAGE_INDEX_MAP[order.currentStage] ?? 0);
     const now = new Date().toISOString();
+
+    if (input.nextStage === 'ORDER_CREATED' && order.localPickup?.devicePickedUp) {
+      order.localPickup = stripUndefined({
+        ...order.localPickup,
+        devicePickedUp: false,
+        devicePickedUpAt: undefined,
+        devicePickedUpById: undefined,
+        devicePickedUpByName: undefined,
+      });
+    }
 
     const event = stripUndefined({
       id: `evt_${crypto.randomBytes(6).toString('hex')}`,
       orderNumber: order.orderNumber,
       barcodeId: order.barcodeId,
       stage: input.nextStage,
-      note: input.note?.trim() || stageDef.defaultTechNote,
+      note:
+        input.note?.trim() ||
+        (isSteppingBack
+          ? `Etapa regresada a: ${stageDef.label}.`
+          : stageDef.defaultTechNote),
       actorId: input.actorId,
       actorName: input.actorName,
       actorRole: input.actorRole,
@@ -2553,6 +2570,12 @@ export class FirestoreRepository implements SnapFixRepository {
 
     const now = new Date().toISOString();
     const workshopAddress = await this.getWorkshopAddress();
+    const hadPriorChoice =
+      order.evaluationStatus === 'FULFILLMENT_CONFIRMED' ||
+      Boolean(order.shippingLabel) ||
+      Boolean(order.localPickup);
+    const isChangingMethod =
+      hadPriorChoice && order.fulfillmentMethod !== input.fulfillmentMethod;
 
     if (input.customerName?.trim()) order.customerName = input.customerName.trim();
     if (input.customerEmail?.trim()) {
@@ -2615,23 +2638,48 @@ export class FirestoreRepository implements SnapFixRepository {
       order.quote.approvedAt = now;
     }
 
+    const baseAmount = order.quote.finalPriceUsd ?? order.quote.minPriceUsd;
     if (isLocalPickupRequest) {
       // Para Retiro/Entrega Local, todo el proceso de recogida y acuerdo de tarifa ocurre en Etapa 2
       order.evaluationStatus = 'CLIENT_ACCEPTED';
       if (order.currentStage === 'ORDER_CREATED') {
         order.currentStage = 'IN_TRANSIT_RECEIVED';
       }
+      if (baseAmount > 0) {
+        const receipt = resolveOrderReceipt(order);
+        const recalculated = calculateOrderPaymentBreakdown(order, {
+          repairCostUsd: baseAmount,
+          travelFeeUsd: 0,
+        });
+        order.paymentReceipt = stripUndefined({
+          ...receipt,
+          repairCostUsd: recalculated.repairCostUsd,
+          travelFeeUsd: recalculated.travelFeeUsd,
+          subtotalUsd: recalculated.subtotalUsd,
+          taxRate: recalculated.taxRate,
+          taxAmountUsd: recalculated.taxAmountUsd,
+          amountUsd: recalculated.totalUsd,
+        });
+      }
     } else {
       order.evaluationStatus = 'FULFILLMENT_CONFIRMED';
       if (order.currentStage === 'ORDER_CREATED') {
         order.currentStage = 'IN_TRANSIT_RECEIVED';
       }
-      const baseAmount = order.quote.finalPriceUsd ?? order.quote.minPriceUsd;
       if (baseAmount > 0) {
         const receipt = resolveOrderReceipt(order);
+        const recalculated = calculateOrderPaymentBreakdown(order, {
+          repairCostUsd: baseAmount,
+          travelFeeUsd: 0,
+        });
         order.paymentReceipt = stripUndefined({
           ...receipt,
-          amountUsd: baseAmount,
+          repairCostUsd: recalculated.repairCostUsd,
+          travelFeeUsd: recalculated.travelFeeUsd,
+          subtotalUsd: recalculated.subtotalUsd,
+          taxRate: recalculated.taxRate,
+          taxAmountUsd: recalculated.taxAmountUsd,
+          amountUsd: recalculated.totalUsd,
         });
       }
     }
@@ -2644,10 +2692,16 @@ export class FirestoreRepository implements SnapFixRepository {
       stage: order.currentStage,
       note:
         input.fulfillmentMethod === 'UPS_SHIPPING' && order.shippingLabel
-          ? `Cliente confirmó entrega vía UPS Ground (${order.shippingLabel.upsTrackingNumber}) tras aprobar el precio final.`
+          ? isChangingMethod
+            ? `Cliente cambió el método de entrega a Envío Nacional UPS (${order.shippingLabel.upsTrackingNumber}).`
+            : `Cliente confirmó entrega vía UPS Ground (${order.shippingLabel.upsTrackingNumber}) tras aprobar el precio final.`
           : isLocalPickupRequest && order.localPickup
-            ? `Cliente solicitó Retiro y Entrega Local (Recogida: ${order.localPickup.pickupAddress.streetAddress}, ${order.localPickup.pickupAddress.city} · Entrega: ${order.localPickup.deliveryAddress.streetAddress}, ${order.localPickup.deliveryAddress.city}). Esperando tarifa del técnico.`
-            : `Cliente confirmó visita directa en taller (${workshopAddress.streetAddress}, ${formatWorkshopCityStateZip(workshopAddress)}).`,
+            ? isChangingMethod
+              ? `Cliente cambió el método de entrega a Retiro y Entrega Local (Recogida: ${order.localPickup.pickupAddress.streetAddress}, ${order.localPickup.pickupAddress.city} · Entrega: ${order.localPickup.deliveryAddress.streetAddress}, ${order.localPickup.deliveryAddress.city}). Esperando tarifa del técnico.`
+              : `Cliente solicitó Retiro y Entrega Local (Recogida: ${order.localPickup.pickupAddress.streetAddress}, ${order.localPickup.pickupAddress.city} · Entrega: ${order.localPickup.deliveryAddress.streetAddress}, ${order.localPickup.deliveryAddress.city}). Esperando tarifa del técnico.`
+            : isChangingMethod
+              ? `Cliente cambió el método de entrega a Visita en el Taller (${workshopAddress.streetAddress}, ${formatWorkshopCityStateZip(workshopAddress)}).`
+              : `Cliente confirmó visita directa en taller (${workshopAddress.streetAddress}, ${formatWorkshopCityStateZip(workshopAddress)}).`,
       actorId: input.actorId,
       actorName: input.actorName,
       actorRole: input.actorRole,
@@ -2675,6 +2729,12 @@ export class FirestoreRepository implements SnapFixRepository {
           db.collection('shippingLabels').doc(order.orderNumber),
           cleanOrder.shippingLabel
         );
+        batch.set(
+          db.collection('barcodeIndex').doc(cleanOrder.shippingLabel.upsTrackingNumber),
+          { orderNumber: order.orderNumber }
+        );
+      } else {
+        batch.delete(db.collection('shippingLabels').doc(order.orderNumber));
       }
       batch.set(
         db
@@ -2702,6 +2762,12 @@ export class FirestoreRepository implements SnapFixRepository {
           doc(db, 'shippingLabels', order.orderNumber),
           cleanOrder.shippingLabel
         );
+        batch.set(
+          doc(db, 'barcodeIndex', cleanOrder.shippingLabel.upsTrackingNumber),
+          { orderNumber: order.orderNumber }
+        );
+      } else {
+        batch.delete(doc(db, 'shippingLabels', order.orderNumber));
       }
       batch.set(
         doc(db, 'orders', order.orderNumber, 'statusHistory', event.id),
@@ -2797,7 +2863,6 @@ export class FirestoreRepository implements SnapFixRepository {
       }
       const fee = order.localPickup.feeUsd ?? 0;
       const baseRepair = order.quote.finalPriceUsd ?? order.quote.minPriceUsd ?? 0;
-      const combinedTotal = Math.round((baseRepair + fee) * 100) / 100;
 
       order.localPickup = stripUndefined({
         ...order.localPickup,
@@ -2813,9 +2878,18 @@ export class FirestoreRepository implements SnapFixRepository {
       }
 
       const receipt = resolveOrderReceipt(order);
+      const recalculated = calculateOrderPaymentBreakdown(order, {
+        repairCostUsd: baseRepair,
+        travelFeeUsd: fee,
+      });
       order.paymentReceipt = stripUndefined({
         ...receipt,
-        amountUsd: combinedTotal,
+        repairCostUsd: recalculated.repairCostUsd,
+        travelFeeUsd: recalculated.travelFeeUsd,
+        subtotalUsd: recalculated.subtotalUsd,
+        taxRate: recalculated.taxRate,
+        taxAmountUsd: recalculated.taxAmountUsd,
+        amountUsd: recalculated.totalUsd,
       });
     } else {
       order.localPickup = stripUndefined({
