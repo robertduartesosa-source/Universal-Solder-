@@ -217,6 +217,14 @@ export interface LocalPickupDeviceCollectedInput {
   actorRole: UserRole;
 }
 
+export interface SubmitUpsTrackingInput {
+  orderKey: string;
+  trackingNumber: string | null;
+  actorId?: string;
+  actorName: string;
+  actorRole: UserRole;
+}
+
 export interface UpdateRepairPhotosInput {
   orderKey: string;
   beforePhoto?: string | null;
@@ -326,6 +334,10 @@ export interface SnapFixRepository {
 
   markLocalPickupDeviceCollected(
     input: LocalPickupDeviceCollectedInput
+  ): Promise<RepairOrder | null>;
+
+  submitUpsTrackingNumber(
+    input: SubmitUpsTrackingInput
   ): Promise<RepairOrder | null>;
 
   updateOrderRepairPhotos(

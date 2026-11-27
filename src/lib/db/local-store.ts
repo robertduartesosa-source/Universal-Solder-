@@ -65,6 +65,7 @@ import type {
   SpawnRecurringMaintenanceOrderInput,
   StoredUser,
   SubmitTechnicalEvaluationInput,
+  SubmitUpsTrackingInput,
   UpdateMarketingEmailInput,
   UpdateOrderDetailsInput,
   UpdateOrderMaintenanceInput,
@@ -593,6 +594,9 @@ export class LocalJsonRepository implements SnapFixRepository {
         devicePickedUpById: undefined,
         devicePickedUpByName: undefined,
       };
+    }
+    if (input.nextStage === 'ORDER_CREATED' && order.upsDispatch) {
+      order.upsDispatch = undefined;
     }
 
     order.currentStage = input.nextStage;
@@ -1719,6 +1723,7 @@ export class LocalJsonRepository implements SnapFixRepository {
     }
 
     order.fulfillmentMethod = input.fulfillmentMethod;
+    order.upsDispatch = undefined;
     order.shippingAddress =
       input.fulfillmentMethod === 'UPS_SHIPPING'
         ? input.shippingAddress
@@ -2023,6 +2028,69 @@ export class LocalJsonRepository implements SnapFixRepository {
       note: collected
         ? 'Dispositivo recogido en el domicilio del cliente. De regreso hacia el taller UniversSolder.'
         : 'Regresado a sub-etapa de ida a recoger el dispositivo.',
+      actorId: input.actorId,
+      actorName: input.actorName,
+      actorRole: input.actorRole,
+      scannedVia: 'MANUAL',
+      createdAt: now,
+    });
+
+    db.orders[index] = order;
+    writeDb(db);
+    return order;
+  }
+
+  async submitUpsTrackingNumber(
+    input: SubmitUpsTrackingInput
+  ): Promise<RepairOrder | null> {
+    const db = readDb();
+    const normalized = normalizeOrderKey(input.orderKey);
+    const index = db.orders.findIndex(
+      (o) =>
+        normalizeOrderKey(o.orderNumber) === normalized ||
+        normalizeOrderKey(o.barcodeId) === normalized
+    );
+    if (index === -1) return null;
+
+    const order = db.orders[index];
+    if (order.fulfillmentMethod !== 'UPS_SHIPPING') {
+      return null;
+    }
+
+    const now = new Date().toISOString();
+    const cleaned = input.trackingNumber
+      ? input.trackingNumber.trim().toUpperCase().replace(/\s+/g, '')
+      : null;
+
+    if (cleaned) {
+      order.upsDispatch = {
+        trackingNumber: cleaned,
+        dispatchedAt: now,
+        dispatchedById: input.actorId,
+        dispatchedByName: input.actorName,
+      };
+      if (order.shippingLabel) {
+        order.shippingLabel = {
+          ...order.shippingLabel,
+          upsTrackingNumber: cleaned,
+        };
+      }
+      if (order.currentStage === 'ORDER_CREATED') {
+        order.currentStage = 'IN_TRANSIT_RECEIVED';
+      }
+    } else {
+      order.upsDispatch = undefined;
+    }
+    order.updatedAt = now;
+
+    order.statusHistory.push({
+      id: `evt_${crypto.randomBytes(6).toString('hex')}`,
+      orderNumber: order.orderNumber,
+      barcodeId: order.barcodeId,
+      stage: order.currentStage,
+      note: cleaned
+        ? `Cliente registró número de rastreo UPS (${cleaned}). Paquete enviado hacia el taller UniversSolder.`
+        : `Número de rastreo UPS restablecido por ${input.actorName}. El cliente puede actualizar el envío o cambiar el método de entrega.`,
       actorId: input.actorId,
       actorName: input.actorName,
       actorRole: input.actorRole,

@@ -84,6 +84,13 @@ export interface RepairQuote {
   approvedAt?: string;
 }
 
+export interface UpsDispatchInfo {
+  trackingNumber: string;
+  dispatchedAt: string;
+  dispatchedById?: string;
+  dispatchedByName?: string;
+}
+
 export interface UpsShippingLabelData {
   orderNumber: string;
   barcodeId: string;
@@ -360,6 +367,8 @@ export interface RepairOrder {
   diagnostic: DiagnosticResult;
   quote: RepairQuote;
   shippingLabel?: UpsShippingLabelData;
+  /** Confirmación de paquete enviado con número de rastreo UPS proporcionado por el cliente */
+  upsDispatch?: UpsDispatchInfo;
   warranty?: WarrantyInfo;
   paymentReceipt?: PaymentReceiptInfo;
   maintenanceAlert?: MaintenanceAlertInfo;

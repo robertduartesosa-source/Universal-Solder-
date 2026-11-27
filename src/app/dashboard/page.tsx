@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import {
   Plus,
   ScanBarcode,
+  ArrowLeft,
   ArrowRight,
   Clock,
   CheckCircle2,
@@ -28,6 +29,7 @@ import {
   isOrderEligibleForClientMaintenance,
 } from '@/lib/maintenance';
 import { getDisplayTechnicianName, getStageProgress } from '@/lib/stages';
+import { canClientChangeFulfillment } from '@/lib/warranty';
 import { localizeDiagnosticForDisplay } from '@/lib/repair-plan';
 import type { RepairOrder } from '@/types/snapfix';
 
@@ -424,6 +426,27 @@ function ClientDashboardContent() {
                       </div>
                     </div>
                     </Link>
+
+                    {/* Acceso rápido para cambiar método de entrega mientras el paquete no haya sido recogido, enviado ni recibido */}
+                    {canClientChangeFulfillment(order) &&
+                      evalStatus === 'FULFILLMENT_CONFIRMED' && (
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                          <span className="text-[11px] font-semibold text-slate-500">
+                            {order.fulfillmentMethod === 'UPS_SHIPPING'
+                              ? t('Envío UPS · Pendiente de número de rastreo', 'UPS Shipping · Pending tracking number')
+                              : order.fulfillmentMethod === 'LOCAL_PICKUP'
+                                ? t('Retiro Local · Pendiente de recogida', 'Local Pickup · Pending pickup')
+                                : t('Visita en el Taller · Pendiente de entrega', 'Workshop Visit · Pending drop-off')}
+                          </span>
+                          <Link
+                            href={`/diagnose?order=${encodeURIComponent(order.orderNumber)}&editDelivery=1`}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-[11px] font-extrabold text-slate-900 transition hover:border-snap-green hover:bg-snap-green-soft"
+                          >
+                            <ArrowLeft className="h-3.5 w-3.5 text-snap-green-dark" />
+                            {t('Cambiar Método de Entrega', 'Change Delivery Method')}
+                          </Link>
+                        </div>
+                      )}
 
                     {/* Recordatorio de mantenimiento recurrente integrado dentro de la misma orden */}
                     {isOrderEligibleForClientMaintenance(order) &&

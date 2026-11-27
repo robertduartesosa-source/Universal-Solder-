@@ -24,6 +24,8 @@ import {
   Copy,
   Check,
   Hourglass,
+  Truck,
+  Lock,
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api-client';
 import { subscribeToOrdersSync } from '@/lib/live-sync';
@@ -43,6 +45,7 @@ import {
 } from '@/lib/ups';
 import {
   calculateOrderPaymentBreakdown,
+  canClientChangeFulfillment,
   formatUsd,
   isOrderWarrantyAndReceiptUnlocked,
 } from '@/lib/warranty';
@@ -79,6 +82,12 @@ export default function OrderTrackingDetailPage() {
   const [togglingRecurring, setTogglingRecurring] = useState(false);
   const [recurringMsg, setRecurringMsg] = useState<string | null>(null);
   const [copiedOrderNum, setCopiedOrderNum] = useState(false);
+  const [upsTrackingInput, setUpsTrackingInput] = useState('');
+  const [submittingUpsTracking, setSubmittingUpsTracking] = useState(false);
+  const [upsTrackingFeedback, setUpsTrackingFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
   const lastUpdatedAtRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -92,6 +101,49 @@ export default function OrderTrackingDetailPage() {
       window.setTimeout(() => setCopiedOrderNum(false), 1800);
     } catch {
       // ignore clipboard errors
+    }
+  }
+
+  async function handleSubmitUpsTracking(e: React.FormEvent, overrideTracking?: string) {
+    e.preventDefault();
+    if (!order || submittingUpsTracking) return;
+    const rawValue = (overrideTracking ?? upsTrackingInput).trim();
+    if (rawValue.length < 6) {
+      setUpsTrackingFeedback({
+        type: 'error',
+        text: t(
+          'Ingresa un número de rastreo UPS válido (mínimo 6 caracteres).',
+          'Enter a valid UPS tracking number (at least 6 characters).'
+        ),
+      });
+      return;
+    }
+    setSubmittingUpsTracking(true);
+    setUpsTrackingFeedback(null);
+    try {
+      const res = await apiFetch<{ order: RepairOrder; message: string }>(
+        `/api/orders/${encodeURIComponent(order.orderNumber)}/ups-tracking`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ trackingNumber: rawValue }),
+        }
+      );
+      setOrder(res.order);
+      setUpsTrackingInput('');
+      setUpsTrackingFeedback({ type: 'success', text: res.message });
+    } catch (err) {
+      setUpsTrackingFeedback({
+        type: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : t(
+                'No se pudo registrar el número de rastreo UPS.',
+                'Could not submit the UPS tracking number.'
+              ),
+      });
+    } finally {
+      setSubmittingUpsTracking(false);
     }
   }
 
@@ -153,7 +205,9 @@ export default function OrderTrackingDetailPage() {
             prev.fulfillmentMethod === nextOrder.fulfillmentMethod &&
             prev.localPickup?.status === nextOrder.localPickup?.status &&
             Boolean(prev.localPickup?.devicePickedUp) ===
-              Boolean(nextOrder.localPickup?.devicePickedUp)
+              Boolean(nextOrder.localPickup?.devicePickedUp) &&
+            (prev.upsDispatch?.trackingNumber ?? '') ===
+              (nextOrder.upsDispatch?.trackingNumber ?? '')
               ? prev
               : nextOrder
           );
@@ -243,14 +297,8 @@ export default function OrderTrackingDetailPage() {
     );
   }
 
-  const canChangeFulfillment =
-    !order.archived &&
-    !order.deliveryConfirmation?.confirmed &&
-    order.evaluationStatus !== 'PENDING_EVALUATION' &&
-    order.evaluationStatus !== 'CLIENT_REJECTED' &&
-    (order.currentStage === 'ORDER_CREATED' ||
-      order.currentStage === 'IN_TRANSIT_RECEIVED') &&
-    !(order.fulfillmentMethod === 'LOCAL_PICKUP' && order.localPickup?.devicePickedUp);
+  const canChangeFulfillment = canClientChangeFulfillment(order);
+  const upsTrackingSubmitted = Boolean(order.upsDispatch?.trackingNumber?.trim());
 
   const changeDeliveryHref = `/diagnose?order=${encodeURIComponent(order.orderNumber)}&editDelivery=1`;
 
@@ -720,12 +768,12 @@ export default function OrderTrackingDetailPage() {
                       collapsible
                     />
                   )}
-                  {canChangeFulfillment && (
+                  {canChangeFulfillment ? (
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-snap-green-border bg-snap-green-soft/50 px-4 py-3 text-xs">
                       <p className="font-semibold text-slate-700">
                         {t(
-                          '¿Prefieres cambiar direcciones o elegir Envío UPS / Visita en el Taller?',
-                          'Prefer to update addresses or switch to UPS Shipping / Workshop Visit?'
+                          'Mientras el paquete no haya sido recogido, puedes cambiar direcciones o elegir Envío UPS / Visita en el Taller.',
+                          'As long as your package has not been picked up yet, you can update addresses or switch to UPS Shipping / Workshop Visit.'
                         )}
                       </p>
                       <Link
@@ -736,28 +784,50 @@ export default function OrderTrackingDetailPage() {
                         {t('Cambiar Método de Entrega', 'Change Delivery Method')}
                       </Link>
                     </div>
+                  ) : (
+                    devicePickedUp && (
+                      <div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-600">
+                        <Lock className="h-3.5 w-3.5 shrink-0 text-snap-green-dark" />
+                        <span>
+                          {t(
+                            'Paquete recogido por el técnico rumbo al taller · El método de entrega ya no puede modificarse.',
+                            'Package picked up by technician heading to the workshop · Delivery method can no longer be changed.'
+                          )}
+                        </span>
+                      </div>
+                    )
                   )}
                 </div>
               );
             })()}
 
-          {/* Etapa 2 · Envío UPS en tránsito hacia el taller */}
+          {/* Etapa 2 · Envío UPS (antes de dar rastreo = editable; después de dar rastreo = enviado y bloqueado) */}
           {order.fulfillmentMethod === 'UPS_SHIPPING' &&
             order.currentStage === 'IN_TRANSIT_RECEIVED' && (
               <div className="space-y-3 rounded-3xl border border-snap-green-border bg-white p-5 shadow-kickoff sm:p-6">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="text-lg font-black text-slate-950 sm:text-xl">
-                      {t(
-                        'Envío en tránsito hacia el taller',
-                        'Shipment in Transit to Workshop'
-                      )}
+                      {upsTrackingSubmitted
+                        ? t(
+                            'Paquete enviado · En tránsito UPS hacia el taller',
+                            'Package Shipped · UPS Transit to Workshop'
+                          )
+                        : t(
+                            'Envío UPS · Pendiente de número de rastreo',
+                            'UPS Shipping · Pending Tracking Number'
+                          )}
                     </h2>
                     <p className="mt-0.5 text-xs text-slate-600 sm:text-sm">
-                      {t(
-                        'Tu paquete viaja por UPS rumbo al taller UniversSolder.',
-                        'Your package is traveling via UPS toward the UniversSolder workshop.'
-                      )}
+                      {upsTrackingSubmitted
+                        ? t(
+                            'Tu paquete ya fue enviado por UPS con número de rastreo confirmado rumbo al taller UniversSolder.',
+                            'Your package has been shipped via UPS with a confirmed tracking number toward the UniversSolder workshop.'
+                          )
+                        : t(
+                            'Cuando entregues tu paquete en UPS, ingresa abajo el número de rastreo. Mientras no lo envíes, puedes cambiar tu método de entrega.',
+                            'Once you drop off your package at UPS, submit the tracking number below. Before shipping, you can still change your delivery method.'
+                          )}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -774,7 +844,9 @@ export default function OrderTrackingDetailPage() {
                       </button>
                     )}
                     <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-snap-green px-3 py-1 text-[11px] font-black uppercase tracking-wide text-slate-950">
-                      {t('En tránsito UPS', 'UPS in transit')}
+                      {upsTrackingSubmitted
+                        ? t('Paquete enviado · UPS', 'Package shipped · UPS')
+                        : t('Pendiente de envío', 'Pending drop-off')}
                     </span>
                   </div>
                 </div>
@@ -782,12 +854,99 @@ export default function OrderTrackingDetailPage() {
                   method="UPS_SHIPPING"
                   workshopAddress={workshopAddress}
                 />
+
+                {upsTrackingSubmitted && order.upsDispatch ? (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-snap-green bg-snap-green-soft/60 px-4 py-3 text-xs">
+                    <div className="flex items-start gap-2.5">
+                      <Lock className="mt-0.5 h-4 w-4 shrink-0 text-snap-green-dark" />
+                      <div>
+                        <p className="font-extrabold text-slate-950">
+                          {t('Rastreo UPS confirmado:', 'Confirmed UPS Tracking:')}{' '}
+                          <span className="font-mono text-snap-green-deep">
+                            {order.upsDispatch.trackingNumber}
+                          </span>
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-slate-600">
+                          {t(
+                            'Paquete marcado como enviado rumbo al taller · El método de entrega ya no puede modificarse.',
+                            'Package marked as shipped to the workshop · The delivery method can no longer be changed.'
+                          )}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <form
+                    onSubmit={(e) => void handleSubmitUpsTracking(e)}
+                    className="space-y-2.5 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="flex items-center gap-1.5 font-extrabold text-slate-950">
+                        <Truck className="h-4 w-4 text-snap-green-dark" />
+                        {t(
+                          '¿Ya enviaste tu paquete por UPS? Registra el número de rastreo',
+                          'Already dropped off your package at UPS? Enter your tracking number'
+                        )}
+                      </p>
+                      {order.shippingLabel?.upsTrackingNumber && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setUpsTrackingInput(order.shippingLabel!.upsTrackingNumber)
+                          }
+                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 font-mono text-[11px] font-bold text-slate-700 transition hover:border-snap-green hover:text-snap-green-dark"
+                        >
+                          {t('Usar guía prepagada', 'Use prepaid tracking')}
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <input
+                        type="text"
+                        value={upsTrackingInput}
+                        onChange={(e) => setUpsTrackingInput(e.target.value.toUpperCase())}
+                        placeholder={
+                          order.shippingLabel?.upsTrackingNumber || '1Z999AA10123456784'
+                        }
+                        className="flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 font-mono text-xs font-bold uppercase text-slate-900 outline-none focus:border-snap-green focus:ring-2 focus:ring-snap-green/20"
+                      />
+                      <button
+                        type="submit"
+                        disabled={submittingUpsTracking}
+                        className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-slate-950 px-4 py-2.5 text-xs font-extrabold text-snap-green transition hover:bg-snap-green hover:text-slate-950 disabled:opacity-60"
+                      >
+                        <PackageCheck className="h-4 w-4" />
+                        {submittingUpsTracking
+                          ? t('Registrando...', 'Saving...')
+                          : t('Confirmar Paquete Enviado', 'Confirm Package Shipped')}
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-slate-500">
+                      {t(
+                        'Al registrar el número de rastreo se notificará al taller que el paquete ya fue enviado y se bloqueará el cambio de método de entrega.',
+                        'Submitting the tracking number notifies the workshop that your package is shipped and locks delivery method changes.'
+                      )}
+                    </p>
+                    {upsTrackingFeedback && (
+                      <p
+                        className={`rounded-xl px-3 py-2 text-xs font-bold ${
+                          upsTrackingFeedback.type === 'success'
+                            ? 'border border-snap-green-border bg-snap-green-soft text-snap-green-deep'
+                            : 'border border-red-200 bg-red-50 text-red-700'
+                        }`}
+                      >
+                        {upsTrackingFeedback.text}
+                      </p>
+                    )}
+                  </form>
+                )}
+
                 {canChangeFulfillment && (
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-snap-green-border bg-snap-green-soft/50 px-4 py-3 text-xs">
                     <p className="font-semibold text-slate-700">
                       {t(
-                        '¿Prefieres cambiar a Retiro Local o traer tu equipo directamente al taller?',
-                        'Prefer to switch to Local Pickup or drop off your device directly at the workshop?'
+                        'Antes de enviar tu paquete, puedes cambiar a Retiro Local o traer tu equipo directamente al taller.',
+                        'Before shipping your package, you can switch to Local Pickup or drop off your device directly at the workshop.'
                       )}
                     </p>
                     <Link
@@ -1302,7 +1461,19 @@ export default function OrderTrackingDetailPage() {
                     {t('UPS Ground Prepagado', 'UPS Ground Prepaid')}
                   </p>
                   <p className="font-mono text-[11px] text-slate-600">
-                    {t('Guía:', 'Tracking:')} {order.shippingLabel.upsTrackingNumber}
+                    {t('Guía:', 'Tracking:')}{' '}
+                    {order.upsDispatch?.trackingNumber || order.shippingLabel.upsTrackingNumber}
+                  </p>
+                  <p
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
+                      upsTrackingSubmitted
+                        ? 'bg-snap-green-soft text-snap-green-deep'
+                        : 'bg-amber-50 text-amber-800'
+                    }`}
+                  >
+                    {upsTrackingSubmitted
+                      ? t('Paquete enviado · Rastreo confirmado', 'Package shipped · Tracking confirmed')
+                      : t('Pendiente de envío', 'Pending drop-off')}
                   </p>
                 </>
               ) : order.fulfillmentMethod === 'LOCAL_PICKUP' && order.localPickup ? (

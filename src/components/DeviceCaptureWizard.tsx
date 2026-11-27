@@ -29,6 +29,7 @@ import {
 } from '@/lib/stages';
 import { localizeEstimatedDays } from '@/lib/repair-plan';
 import { DEFAULT_WORKSHOP_ADDRESS } from '@/lib/ups';
+import { canClientChangeFulfillment } from '@/lib/warranty';
 import { apiFetch } from '@/lib/api-client';
 import { subscribeToOrdersSync } from '@/lib/live-sync';
 import { useAuth } from './AuthProvider';
@@ -70,29 +71,6 @@ async function compressImageFile(file: File): Promise<string> {
     reader.onerror = reject;
     reader.readAsDataURL(file);
   });
-}
-
-function canEditDeliveryForOrder(order: RepairOrder): boolean {
-  if (order.archived || order.deliveryConfirmation?.confirmed) return false;
-  if (
-    order.evaluationStatus === 'PENDING_EVALUATION' ||
-    order.evaluationStatus === 'CLIENT_REJECTED'
-  ) {
-    return false;
-  }
-  if (
-    order.currentStage !== 'ORDER_CREATED' &&
-    order.currentStage !== 'IN_TRANSIT_RECEIVED'
-  ) {
-    return false;
-  }
-  if (
-    order.fulfillmentMethod === 'LOCAL_PICKUP' &&
-    order.localPickup?.devicePickedUp
-  ) {
-    return false;
-  }
-  return true;
 }
 
 export default function DeviceCaptureWizard() {
@@ -226,7 +204,7 @@ export default function DeviceCaptureWizard() {
           : {}),
       }));
     }
-    const allowDeliveryEdit = editDeliveryMode && canEditDeliveryForOrder(loaded);
+    const allowDeliveryEdit = editDeliveryMode && canClientChangeFulfillment(loaded);
     setEditingLocalAddresses(
       allowDeliveryEdit &&
         loaded.fulfillmentMethod === 'LOCAL_PICKUP' &&

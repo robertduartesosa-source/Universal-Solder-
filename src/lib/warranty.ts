@@ -100,6 +100,64 @@ export function hasDeviceReachedWorkshop(order: RepairOrder): boolean {
 }
 
 /**
+ * Devuelve la razón localizada por la que el cliente ya NO puede modificar su método de entrega,
+ * o `null` si aún puede cambiarlo libremente:
+ * - Recogida Local: permitido mientras el paquete NO haya sido recogido físicamente.
+ * - Envío UPS: permitido antes de ingresar/registrar el número de rastreo (paquete enviado).
+ * - Visita en el Taller: permitido antes de entregar el paquete en el taller (Etapa 3+).
+ */
+export function getFulfillmentChangeBlockReason(
+  order: RepairOrder,
+  locale: 'es' | 'en' = 'es'
+): string | null {
+  if (order.evaluationStatus === 'PENDING_EVALUATION') {
+    return locale === 'en'
+      ? 'Your order is still being evaluated by our technicians.'
+      : 'Tu orden aún está siendo evaluada por nuestros técnicos.';
+  }
+  if (order.evaluationStatus === 'CLIENT_REJECTED') {
+    return locale === 'en'
+      ? 'This offer was declined. Create a new request if you still want to repair the device.'
+      : 'Esta oferta fue rechazada. Crea una nueva solicitud si deseas reparar el equipo.';
+  }
+  if (order.archived || order.deliveryConfirmation?.confirmed) {
+    return locale === 'en'
+      ? 'This order is already completed or archived and its delivery method can no longer be changed.'
+      : 'Esta orden ya fue finalizada o archivada y no permite cambiar el método de entrega.';
+  }
+  if (hasDeviceReachedWorkshop(order)) {
+    return locale === 'en'
+      ? 'Your device has already been received at the workshop. The delivery method can no longer be changed.'
+      : 'Tu dispositivo ya fue recibido en el taller. Ya no es posible cambiar el método de entrega.';
+  }
+  if (
+    order.fulfillmentMethod === 'LOCAL_PICKUP' &&
+    Boolean(order.localPickup?.devicePickedUp)
+  ) {
+    return locale === 'en'
+      ? 'Your package has already been picked up by our technician. The delivery method can no longer be changed.'
+      : 'Tu paquete ya fue recogido por nuestro técnico. Ya no es posible cambiar el método de entrega.';
+  }
+  if (
+    order.fulfillmentMethod === 'UPS_SHIPPING' &&
+    Boolean(order.upsDispatch?.trackingNumber?.trim())
+  ) {
+    const tracking = order.upsDispatch!.trackingNumber.trim();
+    return locale === 'en'
+      ? `UPS tracking number (${tracking}) has already been submitted and your package is marked as shipped. The delivery method can no longer be changed.`
+      : `Ya registraste el número de rastreo UPS (${tracking}) y el paquete figura como enviado. Ya no es posible cambiar el método de entrega.`;
+  }
+  return null;
+}
+
+/**
+ * Indica si el cliente todavía puede regresar y cambiar su método de entrega.
+ */
+export function canClientChangeFulfillment(order: RepairOrder): boolean {
+  return getFulfillmentChangeBlockReason(order, 'es') === null;
+}
+
+/**
  * La garantía y el recibo de pago final NO se muestran en ninguna de las 6 etapas activas
  * mientras no exista pago registrado, garantía establecida/activada por administración o
  * la orden haya sido entregada y finalizada ("Entregado / Finalizado").

@@ -946,11 +946,20 @@ function AdminWorkshopContent() {
                               {t('Disponible', 'Available')}
                             </span>
                           )}
-                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold text-slate-700">
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                              item.fulfillmentMethod === 'UPS_SHIPPING' &&
+                              item.upsDispatch?.trackingNumber
+                                ? 'bg-snap-green-soft text-snap-green-deep'
+                                : 'bg-slate-100 text-slate-700'
+                            }`}
+                          >
                             {item.fulfillmentMethod === 'UPS_SHIPPING' ? (
                               <>
                                 <Truck className="h-3 w-3 text-snap-green-dark" />
-                                {t('Envío UPS', 'UPS Shipping')}
+                                {item.upsDispatch?.trackingNumber
+                                  ? t('UPS · Enviado', 'UPS · Shipped')
+                                  : t('Envío UPS', 'UPS Shipping')}
                               </>
                             ) : item.fulfillmentMethod === 'LOCAL_PICKUP' ? (
                               <>
@@ -1092,14 +1101,24 @@ function AdminWorkshopContent() {
                     <span className="rounded-full bg-snap-green-soft px-3 py-1 text-xs font-bold text-snap-green-dark">
                       {getCategoryLabel(activeOrder.device.category, locale)}
                     </span>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-800">
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold ${
+                        activeOrder.fulfillmentMethod === 'UPS_SHIPPING' &&
+                        activeOrder.upsDispatch?.trackingNumber
+                          ? 'bg-snap-green-soft text-snap-green-deep'
+                          : 'bg-slate-100 text-slate-800'
+                      }`}
+                    >
                       {activeOrder.fulfillmentMethod === 'UPS_SHIPPING' ? (
                         <>
                           <Truck className="h-3.5 w-3.5 text-snap-green-dark" />
-                          {t('Envío UPS', 'UPS Shipping')}
-                          {activeOrder.shippingLabel?.upsTrackingNumber
-                            ? ` · ${activeOrder.shippingLabel.upsTrackingNumber}`
-                            : ''}
+                          {activeOrder.upsDispatch?.trackingNumber
+                            ? `${t('Paquete Enviado · UPS', 'Package Shipped · UPS')} · ${activeOrder.upsDispatch.trackingNumber}`
+                            : `${t('Envío UPS · Pendiente de envío', 'UPS Shipping · Pending drop-off')}${
+                                activeOrder.shippingLabel?.upsTrackingNumber
+                                  ? ` · ${activeOrder.shippingLabel.upsTrackingNumber}`
+                                  : ''
+                              }`}
                         </>
                       ) : activeOrder.fulfillmentMethod === 'LOCAL_PICKUP' ? (
                         <>

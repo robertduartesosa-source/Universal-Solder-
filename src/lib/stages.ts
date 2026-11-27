@@ -677,7 +677,16 @@ export function localizeStatusEventNote(
     return `Client confirmed direct workshop visit (${workshopConfirmed[1]}).`;
   }
 
-  // 6B. Retroceso de etapa por el técnico
+  // 6B. Retroceso de etapa por el técnico y registro de rastreo UPS
+  const upsTrackingSubmitted = cleaned.match(
+    /^Cliente registró número de rastreo UPS \(([^)]+)\)\. Paquete enviado hacia el taller/i
+  );
+  if (upsTrackingSubmitted) {
+    return `Client submitted UPS tracking number (${upsTrackingSubmitted[1]}). Package shipped toward the UniversSolder workshop.`;
+  }
+  if (/^Número de rastreo UPS restablecido por /i.test(cleaned)) {
+    return 'UPS tracking number reset by workshop staff. Delivery method can be updated again.';
+  }
   const stageReverted = cleaned.match(/^Etapa regresada a:\s*(.+?)\.?$/i);
   if (stageReverted) {
     const def = getStageDefinition(stage, method);

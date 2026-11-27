@@ -82,6 +82,7 @@ import type {
   SpawnRecurringMaintenanceOrderInput,
   StoredUser,
   SubmitTechnicalEvaluationInput,
+  SubmitUpsTrackingInput,
   UpdateMarketingEmailInput,
   UpdateOrderDetailsInput,
   UpdateOrderMaintenanceInput,
@@ -989,6 +990,9 @@ export class FirestoreRepository implements SnapFixRepository {
         devicePickedUpById: undefined,
         devicePickedUpByName: undefined,
       });
+    }
+    if (input.nextStage === 'ORDER_CREATED' && order.upsDispatch) {
+      order.upsDispatch = undefined;
     }
 
     const event = stripUndefined({
@@ -2586,6 +2590,7 @@ export class FirestoreRepository implements SnapFixRepository {
     }
 
     order.fulfillmentMethod = input.fulfillmentMethod;
+    order.upsDispatch = undefined;
     order.shippingAddress =
       input.fulfillmentMethod === 'UPS_SHIPPING'
         ? input.shippingAddress
@@ -3006,6 +3011,107 @@ export class FirestoreRepository implements SnapFixRepository {
       const db = getWebFirestoreDb();
       const batch = writeBatch(db);
       batch.set(doc(db, 'orders', order.orderNumber), cleanOrder);
+      batch.set(
+        doc(db, 'orders', order.orderNumber, 'statusHistory', event.id),
+        event
+      );
+      await batch.commit();
+    }
+
+    return cleanOrder;
+  }
+
+  async submitUpsTrackingNumber(
+    input: SubmitUpsTrackingInput
+  ): Promise<RepairOrder | null> {
+    const order = await this.findOrderByKey(input.orderKey);
+    if (!order || order.fulfillmentMethod !== 'UPS_SHIPPING') {
+      return null;
+    }
+
+    const now = new Date().toISOString();
+    const cleaned = input.trackingNumber
+      ? input.trackingNumber.trim().toUpperCase().replace(/\s+/g, '')
+      : null;
+
+    if (cleaned) {
+      order.upsDispatch = stripUndefined({
+        trackingNumber: cleaned,
+        dispatchedAt: now,
+        dispatchedById: input.actorId,
+        dispatchedByName: input.actorName,
+      });
+      if (order.shippingLabel) {
+        order.shippingLabel = stripUndefined({
+          ...order.shippingLabel,
+          upsTrackingNumber: cleaned,
+        });
+      }
+      if (order.currentStage === 'ORDER_CREATED') {
+        order.currentStage = 'IN_TRANSIT_RECEIVED';
+      }
+    } else {
+      order.upsDispatch = undefined;
+    }
+    order.updatedAt = now;
+
+    const event = stripUndefined({
+      id: `evt_${crypto.randomBytes(6).toString('hex')}`,
+      orderNumber: order.orderNumber,
+      barcodeId: order.barcodeId,
+      stage: order.currentStage,
+      note: cleaned
+        ? `Cliente registró número de rastreo UPS (${cleaned}). Paquete enviado hacia el taller UniversSolder.`
+        : `Número de rastreo UPS restablecido por ${input.actorName}. El cliente puede actualizar el envío o cambiar el método de entrega.`,
+      actorId: input.actorId,
+      actorName: input.actorName,
+      actorRole: input.actorRole,
+      scannedVia: 'MANUAL' as const,
+      createdAt: now,
+    });
+
+    order.statusHistory.push(event);
+    const cleanOrder = stripUndefined(order);
+
+    if (hasAdminCredentials()) {
+      const db = getAdminDb();
+      const batch = db.batch();
+      batch.set(db.collection('orders').doc(order.orderNumber), cleanOrder);
+      if (cleanOrder.shippingLabel) {
+        batch.set(
+          db.collection('shippingLabels').doc(order.orderNumber),
+          cleanOrder.shippingLabel
+        );
+      }
+      if (cleaned) {
+        batch.set(db.collection('barcodeIndex').doc(cleaned), {
+          orderNumber: order.orderNumber,
+        });
+      }
+      batch.set(
+        db
+          .collection('orders')
+          .doc(order.orderNumber)
+          .collection('statusHistory')
+          .doc(event.id),
+        event
+      );
+      await batch.commit();
+    } else {
+      const db = getWebFirestoreDb();
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'orders', order.orderNumber), cleanOrder);
+      if (cleanOrder.shippingLabel) {
+        batch.set(
+          doc(db, 'shippingLabels', order.orderNumber),
+          cleanOrder.shippingLabel
+        );
+      }
+      if (cleaned) {
+        batch.set(doc(db, 'barcodeIndex', cleaned), {
+          orderNumber: order.orderNumber,
+        });
+      }
       batch.set(
         doc(db, 'orders', order.orderNumber, 'statusHistory', event.id),
         event

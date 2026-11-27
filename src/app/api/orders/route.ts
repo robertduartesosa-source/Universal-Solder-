@@ -16,7 +16,7 @@ function buildOrdersVersionSig(orders: RepairOrder[]): string {
   return orders
     .map(
       (o) =>
-        `${o.orderNumber}:${o.updatedAt}:${o.currentStage}:${o.fulfillmentMethod}:${o.evaluationStatus ?? ''}:${o.localPickup?.status ?? ''}:${o.localPickup?.devicePickedUp ? '1' : '0'}`
+        `${o.orderNumber}:${o.updatedAt}:${o.currentStage}:${o.fulfillmentMethod}:${o.evaluationStatus ?? ''}:${o.localPickup?.status ?? ''}:${o.localPickup?.devicePickedUp ? '1' : '0'}:${o.upsDispatch?.trackingNumber ?? ''}`
     )
     .join('|');
 }

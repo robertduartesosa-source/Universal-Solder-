@@ -23,6 +23,7 @@ import type {
   SpawnRecurringMaintenanceOrderInput,
   StoredUser,
   SubmitTechnicalEvaluationInput,
+  SubmitUpsTrackingInput,
   UpdateFinalRepairSummaryInput,
   UpdateMarketingEmailInput,
   UpdateOrderDetailsInput,
@@ -60,6 +61,9 @@ function buildOrdersIndex(orders: RepairOrder[]): Map<string, RepairOrder> {
     }
     if (order.shippingLabel?.upsTrackingNumber) {
       map.set(normalizeOrderKey(order.shippingLabel.upsTrackingNumber), order);
+    }
+    if (order.upsDispatch?.trackingNumber) {
+      map.set(normalizeOrderKey(order.upsDispatch.trackingNumber), order);
     }
   }
   return map;
@@ -158,6 +162,12 @@ export class CachedRepository implements SnapFixRepository {
     if (order.shippingLabel?.upsTrackingNumber) {
       this.singleOrderByKey.set(
         normalizeOrderKey(order.shippingLabel.upsTrackingNumber),
+        { value: order, expiresAt }
+      );
+    }
+    if (order.upsDispatch?.trackingNumber) {
+      this.singleOrderByKey.set(
+        normalizeOrderKey(order.upsDispatch.trackingNumber),
         { value: order, expiresAt }
       );
     }
@@ -579,6 +589,14 @@ export class CachedRepository implements SnapFixRepository {
     input: LocalPickupDeviceCollectedInput
   ): Promise<RepairOrder | null> {
     const updated = await this.inner.markLocalPickupDeviceCollected(input);
+    this.upsertOrderInCache(updated);
+    return updated;
+  }
+
+  async submitUpsTrackingNumber(
+    input: SubmitUpsTrackingInput
+  ): Promise<RepairOrder | null> {
+    const updated = await this.inner.submitUpsTrackingNumber(input);
     this.upsertOrderInCache(updated);
     return updated;
   }
