@@ -13,6 +13,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
+  DEFAULT_FULFILLMENT_METHODS_CONFIG,
   formatWorkshopCityStateZip,
   formatWorkshopHours,
   formatWorkshopShortLocation,
@@ -21,6 +22,7 @@ import { useLanguage } from './LanguageProvider';
 import FulfillmentSceneAnimation from './FulfillmentSceneAnimation';
 import type {
   FulfillmentMethod,
+  FulfillmentMethodsConfig,
   LocalPickupAddress,
   RepairOrder,
   WorkshopAddress,
@@ -41,6 +43,7 @@ export interface FulfillmentFormState {
 interface FulfillmentMethodSelectorProps {
   method: FulfillmentMethod;
   onSelectMethod: (method: FulfillmentMethod) => void;
+  enabledMethods?: FulfillmentMethodsConfig;
   workshopAddress: WorkshopAddress;
   form: FulfillmentFormState;
   onChangeForm: (patch: Partial<FulfillmentFormState>) => void;
@@ -61,6 +64,7 @@ function formatLocalAddressLine(addr: LocalPickupAddress): string {
 export default function FulfillmentMethodSelector({
   method,
   onSelectMethod,
+  enabledMethods = DEFAULT_FULFILLMENT_METHODS_CONFIG,
   workshopAddress,
   form,
   onChangeForm,
@@ -113,6 +117,11 @@ export default function FulfillmentMethodSelector({
 
   const feeUsd = localPickup?.feeUsd ?? 0;
   const combinedTotal = Math.round((confirmedRepairPrice + feeUsd) * 100) / 100;
+  const upsEnabled = enabledMethods.UPS_SHIPPING !== false;
+  const localEnabled = enabledMethods.LOCAL_PICKUP !== false;
+  const workshopEnabled = enabledMethods.OMAHA_DROPOFF !== false;
+  const isSelectedEnabled = enabledMethods[method] !== false;
+  const anyMethodEnabled = upsEnabled || localEnabled || workshopEnabled;
 
   return (
     <div className="space-y-4">
@@ -121,100 +130,187 @@ export default function FulfillmentMethodSelector({
         {/* Módulo 1: Envío Nacional UPS */}
         <button
           type="button"
-          onClick={() => onSelectMethod('UPS_SHIPPING')}
-          aria-pressed={method === 'UPS_SHIPPING'}
+          disabled={!upsEnabled}
+          onClick={() => {
+            if (upsEnabled) onSelectMethod('UPS_SHIPPING');
+          }}
+          aria-pressed={upsEnabled && method === 'UPS_SHIPPING'}
           className={`rounded-2xl border-2 p-4 text-left transition ${
-            method === 'UPS_SHIPPING'
-              ? 'border-snap-green bg-snap-green-soft/50 ring-2 ring-snap-green/20'
-              : 'border-slate-200 hover:border-slate-300'
+            !upsEnabled
+              ? 'cursor-not-allowed border-slate-200 bg-slate-100/80 opacity-70'
+              : method === 'UPS_SHIPPING'
+                ? 'border-snap-green bg-snap-green-soft/50 ring-2 ring-snap-green/20'
+                : 'border-slate-200 hover:border-slate-300'
           }`}
         >
           <div className="flex items-center justify-between gap-2">
-            <Truck className="h-5 w-5 text-snap-green-dark" />
-            <span className="rounded-full bg-slate-950 px-2.5 py-0.5 text-[10px] font-bold text-white">
-              {t('ENVÍO NACIONAL USA', 'NATIONWIDE USA')}
-            </span>
+            <Truck
+              className={`h-5 w-5 ${
+                upsEnabled ? 'text-snap-green-dark' : 'text-slate-400'
+              }`}
+            />
+            {upsEnabled ? (
+              <span className="rounded-full bg-slate-950 px-2.5 py-0.5 text-[10px] font-bold text-white">
+                {t('ENVÍO NACIONAL USA', 'NATIONWIDE USA')}
+              </span>
+            ) : (
+              <span className="rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-[10px] font-extrabold text-red-700">
+                {t('No disponible por el momento', 'Not available right now')}
+              </span>
+            )}
           </div>
-          <p className="mt-3 text-base font-extrabold text-slate-950">
+          <p
+            className={`mt-3 text-base font-extrabold ${
+              upsEnabled ? 'text-slate-950' : 'text-slate-500'
+            }`}
+          >
             {t('Etiqueta Prepagada UPS', 'Prepaid UPS Label')}
           </p>
           <p className="mt-1 text-xs text-slate-600">
-            {t(
-              'Generamos tu etiqueta UPS Ground en PDF con código de rastreo y código interno UniversSolder.',
-              'We generate your printable PDF UPS Ground label with tracking and UniversSolder barcode.'
-            )}
+            {upsEnabled
+              ? t(
+                  'Generamos tu etiqueta UPS Ground en PDF con código de rastreo y código interno UniversSolder.',
+                  'We generate your printable PDF UPS Ground label with tracking and UniversSolder barcode.'
+                )
+              : t(
+                  'Este método de entrega no está disponible por el momento.',
+                  'This delivery method is not available at the moment.'
+                )}
           </p>
         </button>
 
         {/* Módulo 2: Retiro y Entrega Local (a domicilio / lugar preferido) */}
         <button
           type="button"
-          onClick={() => onSelectMethod('LOCAL_PICKUP')}
-          aria-pressed={method === 'LOCAL_PICKUP'}
+          disabled={!localEnabled}
+          onClick={() => {
+            if (localEnabled) onSelectMethod('LOCAL_PICKUP');
+          }}
+          aria-pressed={localEnabled && method === 'LOCAL_PICKUP'}
           className={`rounded-2xl border-2 p-4 text-left transition ${
-            method === 'LOCAL_PICKUP'
-              ? 'border-snap-green bg-snap-green-soft/50 ring-2 ring-snap-green/20'
-              : 'border-slate-200 hover:border-slate-300'
+            !localEnabled
+              ? 'cursor-not-allowed border-slate-200 bg-slate-100/80 opacity-70'
+              : method === 'LOCAL_PICKUP'
+                ? 'border-snap-green bg-snap-green-soft/50 ring-2 ring-snap-green/20'
+                : 'border-slate-200 hover:border-slate-300'
           }`}
         >
           <div className="flex items-center justify-between gap-2">
-            <MapPin className="h-5 w-5 text-snap-green-dark" />
-            <span className="rounded-full bg-snap-green px-2.5 py-0.5 text-[10px] font-bold text-slate-950">
-              {t('RETIRO · ENTREGA LOCAL', 'LOCAL PICKUP & DELIVERY')}
-            </span>
+            <MapPin
+              className={`h-5 w-5 ${
+                localEnabled ? 'text-snap-green-dark' : 'text-slate-400'
+              }`}
+            />
+            {localEnabled ? (
+              <span className="rounded-full bg-snap-green px-2.5 py-0.5 text-[10px] font-bold text-slate-950">
+                {t('RETIRO · ENTREGA LOCAL', 'LOCAL PICKUP & DELIVERY')}
+              </span>
+            ) : (
+              <span className="rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-[10px] font-extrabold text-red-700">
+                {t('No disponible por el momento', 'Not available right now')}
+              </span>
+            )}
           </div>
-          <p className="mt-3 text-base font-extrabold text-slate-950">
+          <p
+            className={`mt-3 text-base font-extrabold ${
+              localEnabled ? 'text-slate-950' : 'text-slate-500'
+            }`}
+          >
             {t('Retiro y Entrega Local', 'Local Pickup & Delivery')}
           </p>
           <p className="mt-1 text-xs text-slate-600">
-            {t(
-              'Vamos al lugar de tu preferencia a recoger y entregar tu dispositivo. Define ambas direcciones y acepta la tarifa con tu técnico.',
-              'We come to your preferred locations to pick up and deliver your device. Enter both addresses and agree on the fee with your technician.'
-            )}
+            {localEnabled
+              ? t(
+                  'Vamos al lugar de tu preferencia a recoger y entregar tu dispositivo. Define ambas direcciones y acepta la tarifa con tu técnico.',
+                  'We come to your preferred locations to pick up and deliver your device. Enter both addresses and agree on the fee with your technician.'
+                )
+              : t(
+                  'Este método de entrega no está disponible por el momento.',
+                  'This delivery method is not available at the moment.'
+                )}
           </p>
         </button>
 
         {/* Módulo 3: Visita en el Taller */}
         <button
           type="button"
-          onClick={() => onSelectMethod('OMAHA_DROPOFF')}
-          aria-pressed={method === 'OMAHA_DROPOFF'}
+          disabled={!workshopEnabled}
+          onClick={() => {
+            if (workshopEnabled) onSelectMethod('OMAHA_DROPOFF');
+          }}
+          aria-pressed={workshopEnabled && method === 'OMAHA_DROPOFF'}
           className={`rounded-2xl border-2 p-4 text-left transition ${
-            method === 'OMAHA_DROPOFF'
-              ? 'border-snap-green bg-snap-green-soft/50 ring-2 ring-snap-green/20'
-              : 'border-slate-200 hover:border-slate-300'
+            !workshopEnabled
+              ? 'cursor-not-allowed border-slate-200 bg-slate-100/80 opacity-70'
+              : method === 'OMAHA_DROPOFF'
+                ? 'border-snap-green bg-snap-green-soft/50 ring-2 ring-snap-green/20'
+                : 'border-slate-200 hover:border-slate-300'
           }`}
         >
           <div className="flex items-center justify-between gap-2">
-            <Wrench className="h-5 w-5 text-snap-green-dark" />
-            <span className="rounded-full bg-snap-green px-2.5 py-0.5 text-[10px] font-bold text-slate-950">
-              {formatWorkshopShortLocation(workshopAddress)}
-            </span>
+            <Wrench
+              className={`h-5 w-5 ${
+                workshopEnabled ? 'text-snap-green-dark' : 'text-slate-400'
+              }`}
+            />
+            {workshopEnabled ? (
+              <span className="rounded-full bg-snap-green px-2.5 py-0.5 text-[10px] font-bold text-slate-950">
+                {formatWorkshopShortLocation(workshopAddress)}
+              </span>
+            ) : (
+              <span className="rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-[10px] font-extrabold text-red-700">
+                {t('No disponible por el momento', 'Not available right now')}
+              </span>
+            )}
           </div>
-          <p className="mt-3 text-base font-extrabold text-slate-950">
+          <p
+            className={`mt-3 text-base font-extrabold ${
+              workshopEnabled ? 'text-slate-950' : 'text-slate-500'
+            }`}
+          >
             {t('Visita en el Taller', 'Workshop Visit')}
           </p>
           <p className="mt-1 text-xs text-slate-600">
-            {workshopAddress.streetAddress}, {formatWorkshopCityStateZip(workshopAddress)}.
-            {workshopAddress.hours
-              ? ` ${formatWorkshopHours(workshopAddress.hours, locale)}.`
-              : ''}
+            {workshopEnabled ? (
+              <>
+                {workshopAddress.streetAddress}, {formatWorkshopCityStateZip(workshopAddress)}.
+                {workshopAddress.hours
+                  ? ` ${formatWorkshopHours(workshopAddress.hours, locale)}.`
+                  : ''}
+              </>
+            ) : (
+              t(
+                'Este método de entrega no está disponible por el momento.',
+                'This delivery method is not available at the moment.'
+              )
+            )}
           </p>
         </button>
       </div>
 
+      {!anyMethodEnabled && (
+        <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-center text-xs font-bold text-red-700">
+          {t(
+            'Ningún método de entrega está disponible por el momento. Por favor intenta más tarde o contáctanos.',
+            'No delivery methods are available at the moment. Please try again later or contact us.'
+          )}
+        </div>
+      )}
+
       {/* Animación del método seleccionado */}
-      <FulfillmentSceneAnimation
-        method={method}
-        workshopAddress={workshopAddress}
-        localPickupConfirmed={
-          activeOrder.fulfillmentMethod === 'LOCAL_PICKUP' &&
-          activeOrder.localPickup?.status === 'MUTUALLY_ACCEPTED'
-        }
-      />
+      {isSelectedEnabled && (
+        <FulfillmentSceneAnimation
+          method={method}
+          workshopAddress={workshopAddress}
+          localPickupConfirmed={
+            activeOrder.fulfillmentMethod === 'LOCAL_PICKUP' &&
+            activeOrder.localPickup?.status === 'MUTUALLY_ACCEPTED'
+          }
+        />
+      )}
 
       {/* ==================== DETALLE MODULAR 1: UPS ==================== */}
-      {method === 'UPS_SHIPPING' && (
+      {isSelectedEnabled && method === 'UPS_SHIPPING' && (
         <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50 p-4">
           <p className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
             {t(
@@ -282,7 +378,7 @@ export default function FulfillmentMethodSelector({
       )}
 
       {/* ==================== DETALLE MODULAR 2: RETIRO Y ENTREGA LOCAL ==================== */}
-      {method === 'LOCAL_PICKUP' && !showLocalNegotiationCard && (
+      {isSelectedEnabled && method === 'LOCAL_PICKUP' && !showLocalNegotiationCard && (
         <div className="space-y-4 rounded-2xl border border-snap-green-border bg-slate-50 p-4 sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
@@ -724,7 +820,7 @@ export default function FulfillmentMethodSelector({
       )}
 
       {/* ==================== DETALLE MODULAR 3: VISITA EN TALLER ==================== */}
-      {method === 'OMAHA_DROPOFF' && (
+      {isSelectedEnabled && method === 'OMAHA_DROPOFF' && (
         <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs">
           <p className="font-extrabold uppercase tracking-wider text-snap-green-dark">
             {t('Dirección Oficial del Taller', 'Official Workshop Address')}

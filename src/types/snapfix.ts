@@ -170,6 +170,14 @@ export interface WorkshopAddress {
   updatedAt?: string;
 }
 
+export interface FulfillmentMethodsConfig {
+  UPS_SHIPPING: boolean;
+  LOCAL_PICKUP: boolean;
+  OMAHA_DROPOFF: boolean;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
 export type WarrantyStatus = 'PENDING_ACTIVATION' | 'ACTIVE' | 'EXPIRED' | 'VOID';
 
 export interface WarrantyInfo {

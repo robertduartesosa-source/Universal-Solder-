@@ -2,10 +2,17 @@ import { DEVICE_CATEGORIES } from '@/lib/stages';
 import { generateUpsTrackingNumber } from '@/lib/order-key';
 import type {
   DeviceCategory,
+  FulfillmentMethodsConfig,
   ShippingAddress,
   UpsShippingLabelData,
   WorkshopAddress,
 } from '@/types/snapfix';
+
+export const DEFAULT_FULFILLMENT_METHODS_CONFIG: FulfillmentMethodsConfig = {
+  UPS_SHIPPING: true,
+  LOCAL_PICKUP: true,
+  OMAHA_DROPOFF: true,
+};
 
 export const DEFAULT_WORKSHOP_HOURS_ES = 'Lun - Sáb · 9:00 AM - 6:30 PM CST';
 export const DEFAULT_WORKSHOP_HOURS_EN = 'Mon - Sat · 9:00 AM - 6:30 PM CST';

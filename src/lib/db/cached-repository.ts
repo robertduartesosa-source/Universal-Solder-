@@ -1,6 +1,7 @@
 import { isWarrantyKey, normalizeOrderKey } from '@/lib/order-key';
 import type {
   CreateOrderPayload,
+  FulfillmentMethodsConfig,
   MaintenanceAppointment,
   MaintenanceAppointmentStatus,
   MarketingEmailConfig,
@@ -40,6 +41,7 @@ const IS_SERVERLESS = Boolean(
 const ORDERS_TTL_MS = IS_SERVERLESS ? 0 : 15_000;
 const USERS_TTL_MS = IS_SERVERLESS ? 5_000 : 30_000;
 const ADDRESS_TTL_MS = 300_000;
+const FULFILLMENT_CONFIG_TTL_MS = IS_SERVERLESS ? 0 : 120_000;
 const MARKETING_TTL_MS = 120_000;
 const APPOINTMENTS_TTL_MS = IS_SERVERLESS ? 0 : 20_000;
 
@@ -92,6 +94,12 @@ export class CachedRepository implements SnapFixRepository {
 
   private workshopAddressCache: { value: WorkshopAddress; expiresAt: number } | null = null;
   private workshopAddressInFlight: Promise<WorkshopAddress> | null = null;
+
+  private fulfillmentConfigCache: {
+    value: FulfillmentMethodsConfig;
+    expiresAt: number;
+  } | null = null;
+  private fulfillmentConfigInFlight: Promise<FulfillmentMethodsConfig> | null = null;
 
   private marketingConfigCache: { value: MarketingEmailConfig; expiresAt: number } | null = null;
   private marketingConfigInFlight: Promise<MarketingEmailConfig> | null = null;
@@ -375,6 +383,45 @@ export class CachedRepository implements SnapFixRepository {
     this.workshopAddressCache = {
       value: saved,
       expiresAt: Date.now() + ADDRESS_TTL_MS,
+    };
+    return saved;
+  }
+
+  async getFulfillmentMethodsConfig(): Promise<FulfillmentMethodsConfig> {
+    const now = Date.now();
+    if (
+      FULFILLMENT_CONFIG_TTL_MS > 0 &&
+      this.fulfillmentConfigCache &&
+      this.fulfillmentConfigCache.expiresAt > now
+    ) {
+      return this.fulfillmentConfigCache.value;
+    }
+    if (this.fulfillmentConfigInFlight) {
+      return this.fulfillmentConfigInFlight;
+    }
+    const promise = this.inner
+      .getFulfillmentMethodsConfig()
+      .then((config) => {
+        this.fulfillmentConfigCache = {
+          value: config,
+          expiresAt: Date.now() + FULFILLMENT_CONFIG_TTL_MS,
+        };
+        return config;
+      })
+      .finally(() => {
+        this.fulfillmentConfigInFlight = null;
+      });
+    this.fulfillmentConfigInFlight = promise;
+    return promise;
+  }
+
+  async setFulfillmentMethodsConfig(
+    config: FulfillmentMethodsConfig
+  ): Promise<FulfillmentMethodsConfig> {
+    const saved = await this.inner.setFulfillmentMethodsConfig(config);
+    this.fulfillmentConfigCache = {
+      value: saved,
+      expiresAt: Date.now() + FULFILLMENT_CONFIG_TTL_MS,
     };
     return saved;
   }

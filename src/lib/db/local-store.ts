@@ -21,6 +21,7 @@ import {
 } from '@/lib/warranty';
 import { STAGE_INDEX_MAP, getStageDefinition } from '@/lib/stages';
 import {
+  DEFAULT_FULFILLMENT_METHODS_CONFIG,
   DEFAULT_WORKSHOP_ADDRESS,
   createUpsPrepaidLabel,
   formatWorkshopCityStateZip,
@@ -41,6 +42,7 @@ import {
 import type {
   CreateOrderPayload,
   DigitalReceiptRecord,
+  FulfillmentMethodsConfig,
   MaintenanceAppointment,
   MaintenanceAppointmentStatus,
   MarketingEmailConfig,
@@ -82,6 +84,7 @@ interface LocalDatabase {
   workshopTechPinHash?: string;
   workshopTechPinEncrypted?: string;
   workshopAddress?: WorkshopAddress;
+  fulfillmentMethodsConfig?: FulfillmentMethodsConfig;
   marketingEmailConfig?: MarketingEmailConfig;
 }
 
@@ -375,6 +378,35 @@ export class LocalJsonRepository implements SnapFixRepository {
       updatedAt: new Date().toISOString(),
     };
     db.marketingEmailConfig = saved;
+    writeDb(db);
+    return saved;
+  }
+
+  async getFulfillmentMethodsConfig(): Promise<FulfillmentMethodsConfig> {
+    const db = readDb();
+    const current = db.fulfillmentMethodsConfig;
+    if (!current) return { ...DEFAULT_FULFILLMENT_METHODS_CONFIG };
+    return {
+      UPS_SHIPPING: current.UPS_SHIPPING !== false,
+      LOCAL_PICKUP: current.LOCAL_PICKUP !== false,
+      OMAHA_DROPOFF: current.OMAHA_DROPOFF !== false,
+      updatedAt: current.updatedAt,
+      updatedBy: current.updatedBy,
+    };
+  }
+
+  async setFulfillmentMethodsConfig(
+    config: FulfillmentMethodsConfig
+  ): Promise<FulfillmentMethodsConfig> {
+    const db = readDb();
+    const saved: FulfillmentMethodsConfig = {
+      UPS_SHIPPING: Boolean(config.UPS_SHIPPING),
+      LOCAL_PICKUP: Boolean(config.LOCAL_PICKUP),
+      OMAHA_DROPOFF: Boolean(config.OMAHA_DROPOFF),
+      updatedBy: config.updatedBy?.trim() || undefined,
+      updatedAt: config.updatedAt || new Date().toISOString(),
+    };
+    db.fulfillmentMethodsConfig = saved;
     writeDb(db);
     return saved;
   }

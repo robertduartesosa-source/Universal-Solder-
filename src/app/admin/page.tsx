@@ -32,6 +32,7 @@ import BarcodeDisplay from '@/components/BarcodeDisplay';
 import DataMatrixDisplay from '@/components/DataMatrixDisplay';
 import DeliveryPaymentTechnicianControl from '@/components/DeliveryPaymentTechnicianControl';
 import FinalRepairSummaryControl from '@/components/FinalRepairSummaryControl';
+import FulfillmentMethodsAdminControl from '@/components/FulfillmentMethodsAdminControl';
 import LocalPickupTechnicianControl from '@/components/LocalPickupTechnicianControl';
 import MaintenanceAlertControl from '@/components/MaintenanceAlertControl';
 import OrderPinActionModal from '@/components/OrderPinActionModal';
@@ -729,6 +730,10 @@ function AdminWorkshopContent() {
           </button>
         ))}
       </div>
+
+      {(isMaster || user?.role === 'ADMIN') && (
+        <FulfillmentMethodsAdminControl compact />
+      )}
 
       <div className="rounded-3xl border-2 border-snap-green bg-snap-green-soft/50 p-4 sm:p-5">
         <form

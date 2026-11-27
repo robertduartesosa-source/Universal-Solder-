@@ -3,6 +3,7 @@ import type {
   CreateOrderPayload,
   DeviceCategory,
   FulfillmentMethod,
+  FulfillmentMethodsConfig,
   LocalPickupAddress,
   MaintenanceAppointment,
   MaintenanceAppointmentStatus,
@@ -291,6 +292,11 @@ export interface SnapFixRepository {
 
   getWorkshopAddress(): Promise<WorkshopAddress>;
   setWorkshopAddress(address: WorkshopAddress): Promise<WorkshopAddress>;
+
+  getFulfillmentMethodsConfig(): Promise<FulfillmentMethodsConfig>;
+  setFulfillmentMethodsConfig(
+    config: FulfillmentMethodsConfig
+  ): Promise<FulfillmentMethodsConfig>;
 
   getMarketingEmailConfig(): Promise<MarketingEmailConfig>;
   setMarketingEmailConfig(input: UpdateMarketingEmailInput): Promise<MarketingEmailConfig>;

@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
 import { useLanguage } from '@/components/LanguageProvider';
+import FulfillmentMethodsAdminControl from '@/components/FulfillmentMethodsAdminControl';
 import { apiFetch } from '@/lib/api-client';
 import { subscribeToOrdersSync } from '@/lib/live-sync';
 import { DEFAULT_MARKETING_EMAIL_CONFIG } from '@/lib/maintenance';
@@ -1239,6 +1240,9 @@ export default function MasterAdminPage() {
           </form>
         </div>
       </div>
+
+      {/* Control de Métodos de Entrega Disponibles para Clientes */}
+      <FulfillmentMethodsAdminControl defaultOpen />
 
       {/* Dirección Oficial del Taller (Menú desplegable) */}
       <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-kickoff sm:p-6">

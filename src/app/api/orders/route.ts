@@ -309,6 +309,22 @@ export async function POST(request: Request) {
     }
 
     const isPendingEval = Boolean(parsed.data.pendingEvaluation);
+    if (!isPendingEval) {
+      const requestedMethod = parsed.data.fulfillmentMethod ?? 'OMAHA_DROPOFF';
+      const methodsConfig = await repo.getFulfillmentMethodsConfig();
+      if (!methodsConfig[requestedMethod]) {
+        return NextResponse.json(
+          {
+            error: st(
+              locale,
+              'Este método de entrega no está disponible por el momento. Selecciona otra opción habilitada.',
+              'This delivery method is not available at the moment. Please choose another available option.'
+            ),
+          },
+          { status: 400 }
+        );
+      }
+    }
     const resolvedDiagnostic = parsed.data.diagnostic ?? {
       aiProvider: 'pending-technician-evaluation',
       isDemoFallback: false,

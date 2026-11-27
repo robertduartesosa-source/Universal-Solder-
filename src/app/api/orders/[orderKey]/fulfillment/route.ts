@@ -105,6 +105,20 @@ export async function POST(
       );
     }
 
+    const methodsConfig = await repo.getFulfillmentMethodsConfig();
+    if (!methodsConfig[parsed.data.fulfillmentMethod]) {
+      return NextResponse.json(
+        {
+          error: st(
+            locale,
+            'Este método de entrega no está disponible por el momento. Selecciona otra opción habilitada.',
+            'This delivery method is not available at the moment. Please choose another available option.'
+          ),
+        },
+        { status: 400 }
+      );
+    }
+
     if (
       parsed.data.fulfillmentMethod === 'UPS_SHIPPING' &&
       !parsed.data.shippingAddress

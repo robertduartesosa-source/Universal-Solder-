@@ -55,8 +55,11 @@ export async function apiFetch<T>(
     );
   }
 
-  // Notifica al instante a otras pestañas (taller <-> cliente) cuando cambia una orden
-  if (method !== 'GET' && path.startsWith('/api/orders')) {
+  // Notifica al instante a otras pestañas (taller <-> cliente) cuando cambia una orden o disponibilidad
+  if (
+    method !== 'GET' &&
+    (path.startsWith('/api/orders') || path.startsWith('/api/fulfillment-methods'))
+  ) {
     const orderNum =
       (data as { order?: { orderNumber?: string } })?.order?.orderNumber ||
       extractOrderNumberFromPath(path);

@@ -42,6 +42,7 @@ import {
 } from '@/lib/warranty';
 import { STAGE_INDEX_MAP, getStageDefinition } from '@/lib/stages';
 import {
+  DEFAULT_FULFILLMENT_METHODS_CONFIG,
   DEFAULT_WORKSHOP_ADDRESS,
   createUpsPrepaidLabel,
   formatWorkshopCityStateZip,
@@ -58,6 +59,7 @@ import { buildSeedData, DEFAULT_DEMO_TECH_PIN, stripUndefined } from './seed-dat
 import type {
   CreateOrderPayload,
   DigitalReceiptRecord,
+  FulfillmentMethodsConfig,
   MaintenanceAppointment,
   MaintenanceAppointmentStatus,
   MarketingEmailConfig,
@@ -608,6 +610,66 @@ export class FirestoreRepository implements SnapFixRepository {
       await getAdminDb().collection('securityConfig').doc('workshopAddress').set(saved);
     } else {
       await setDoc(doc(getWebFirestoreDb(), 'securityConfig', 'workshopAddress'), saved);
+    }
+    return saved;
+  }
+
+  async getFulfillmentMethodsConfig(): Promise<FulfillmentMethodsConfig> {
+    await this.ensureSeeded();
+    if (hasAdminCredentials()) {
+      const snap = await getAdminDb()
+        .collection('securityConfig')
+        .doc('fulfillmentMethods')
+        .get();
+      if (snap.exists) {
+        const data = snap.data() as Partial<FulfillmentMethodsConfig>;
+        return {
+          UPS_SHIPPING: data.UPS_SHIPPING !== false,
+          LOCAL_PICKUP: data.LOCAL_PICKUP !== false,
+          OMAHA_DROPOFF: data.OMAHA_DROPOFF !== false,
+          updatedAt: data.updatedAt,
+          updatedBy: data.updatedBy,
+        };
+      }
+      return { ...DEFAULT_FULFILLMENT_METHODS_CONFIG };
+    }
+
+    const snap = await getDoc(
+      doc(getWebFirestoreDb(), 'securityConfig', 'fulfillmentMethods')
+    );
+    if (snap.exists()) {
+      const data = snap.data() as Partial<FulfillmentMethodsConfig>;
+      return {
+        UPS_SHIPPING: data.UPS_SHIPPING !== false,
+        LOCAL_PICKUP: data.LOCAL_PICKUP !== false,
+        OMAHA_DROPOFF: data.OMAHA_DROPOFF !== false,
+        updatedAt: data.updatedAt,
+        updatedBy: data.updatedBy,
+      };
+    }
+    return { ...DEFAULT_FULFILLMENT_METHODS_CONFIG };
+  }
+
+  async setFulfillmentMethodsConfig(
+    config: FulfillmentMethodsConfig
+  ): Promise<FulfillmentMethodsConfig> {
+    const saved: FulfillmentMethodsConfig = stripUndefined({
+      UPS_SHIPPING: Boolean(config.UPS_SHIPPING),
+      LOCAL_PICKUP: Boolean(config.LOCAL_PICKUP),
+      OMAHA_DROPOFF: Boolean(config.OMAHA_DROPOFF),
+      updatedBy: config.updatedBy?.trim() || undefined,
+      updatedAt: config.updatedAt || new Date().toISOString(),
+    });
+    if (hasAdminCredentials()) {
+      await getAdminDb()
+        .collection('securityConfig')
+        .doc('fulfillmentMethods')
+        .set(saved);
+    } else {
+      await setDoc(
+        doc(getWebFirestoreDb(), 'securityConfig', 'fulfillmentMethods'),
+        saved
+      );
     }
     return saved;
   }

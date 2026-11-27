@@ -28,7 +28,10 @@ import {
   getDisplayTechnicianName,
 } from '@/lib/stages';
 import { localizeEstimatedDays } from '@/lib/repair-plan';
-import { DEFAULT_WORKSHOP_ADDRESS } from '@/lib/ups';
+import {
+  DEFAULT_FULFILLMENT_METHODS_CONFIG,
+  DEFAULT_WORKSHOP_ADDRESS,
+} from '@/lib/ups';
 import { canClientChangeFulfillment } from '@/lib/warranty';
 import { apiFetch } from '@/lib/api-client';
 import { subscribeToOrdersSync } from '@/lib/live-sync';
@@ -42,6 +45,7 @@ import WorkshopEvaluationAnimation from './WorkshopEvaluationAnimation';
 import type {
   DeviceCategory,
   FulfillmentMethod,
+  FulfillmentMethodsConfig,
   RepairOrder,
   WorkshopAddress,
 } from '@/types/snapfix';
@@ -102,6 +106,9 @@ export default function DeviceCaptureWizard() {
 
   const [fulfillmentMethod, setFulfillmentMethod] =
     useState<FulfillmentMethod>('UPS_SHIPPING');
+  const [enabledMethods, setEnabledMethods] = useState<FulfillmentMethodsConfig>(
+    DEFAULT_FULFILLMENT_METHODS_CONFIG
+  );
   const [workshopAddress, setWorkshopAddress] = useState<WorkshopAddress>(
     DEFAULT_WORKSHOP_ADDRESS
   );
@@ -136,19 +143,59 @@ export default function DeviceCaptureWizard() {
   const [confirmingFulfillment, setConfirmingFulfillment] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const refreshFulfillmentMethods = useCallback(async () => {
+    try {
+      const res = await apiFetch<{ config: FulfillmentMethodsConfig }>(
+        '/api/fulfillment-methods'
+      );
+      if (res.config) {
+        setEnabledMethods(res.config);
+      }
+    } catch {
+      // Conserva configuración actual
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
-    apiFetch<{ address: WorkshopAddress }>('/api/workshop-address')
-      .then((res) => {
-        if (active && res.address) setWorkshopAddress(res.address);
-      })
-      .catch(() => {
-        // Conserva dirección por defecto
-      });
+    Promise.all([
+      apiFetch<{ address: WorkshopAddress }>('/api/workshop-address').catch(() => null),
+      apiFetch<{ config: FulfillmentMethodsConfig }>('/api/fulfillment-methods').catch(
+        () => null
+      ),
+    ]).then(([addrRes, methodsRes]) => {
+      if (!active) return;
+      if (addrRes?.address) setWorkshopAddress(addrRes.address);
+      if (methodsRes?.config) setEnabledMethods(methodsRes.config);
+    });
     return () => {
       active = false;
     };
   }, []);
+
+  // Revalida qué métodos están habilitados al entrar al Paso 3 o recibir un cambio en vivo del admin
+  useEffect(() => {
+    if (step !== 3) return;
+    void refreshFulfillmentMethods();
+    return subscribeToOrdersSync({
+      onSync: () => void refreshFulfillmentMethods(),
+      intervalMs: 6000,
+    });
+  }, [step, refreshFulfillmentMethods]);
+
+  // Si el método seleccionado actualmente queda desactivado, cambia automáticamente al primero disponible
+  useEffect(() => {
+    if (enabledMethods[fulfillmentMethod] !== false) return;
+    const orderPreference: FulfillmentMethod[] = [
+      'UPS_SHIPPING',
+      'LOCAL_PICKUP',
+      'OMAHA_DROPOFF',
+    ];
+    const firstEnabled = orderPreference.find((m) => enabledMethods[m] !== false);
+    if (firstEnabled) {
+      setFulfillmentMethod(firstEnabled);
+    }
+  }, [enabledMethods, fulfillmentMethod]);
 
   useEffect(() => {
     if (user) {
@@ -1192,6 +1239,7 @@ export default function DeviceCaptureWizard() {
         const isUpdatingExistingDelivery =
           editDeliveryMode ||
           activeOrder.evaluationStatus === 'FULFILLMENT_CONFIRMED';
+        const selectedMethodAvailable = enabledMethods[fulfillmentMethod] !== false;
 
         return (
           <form
@@ -1231,9 +1279,11 @@ export default function DeviceCaptureWizard() {
             <FulfillmentMethodSelector
               method={fulfillmentMethod}
               onSelectMethod={(next) => {
+                if (enabledMethods[next] === false) return;
                 setFulfillmentMethod(next);
                 setError(null);
               }}
+              enabledMethods={enabledMethods}
               workshopAddress={workshopAddress}
               form={fulfillmentForm}
               onChangeForm={(patch) =>
@@ -1251,7 +1301,7 @@ export default function DeviceCaptureWizard() {
               }
             />
 
-            {!inLocalNegotiation && (
+            {!inLocalNegotiation && selectedMethodAvailable && (
               <>
                 <div className="grid gap-4 sm:grid-cols-3">
                   <div>
@@ -1324,7 +1374,7 @@ export default function DeviceCaptureWizard() {
                 </button>
               </div>
 
-              {!inLocalNegotiation && (
+              {!inLocalNegotiation && selectedMethodAvailable && (
                 <button
                   type="submit"
                   disabled={confirmingFulfillment}
