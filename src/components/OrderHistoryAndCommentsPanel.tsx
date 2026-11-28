@@ -39,7 +39,6 @@ function getRoleBadgeLabel(role: UserRole, locale: 'es' | 'en'): string {
 
 export default function OrderHistoryAndCommentsPanel({
   order,
-  isConsultationOnly = false,
   onOrderUpdated,
 }: OrderHistoryAndCommentsPanelProps) {
   const { locale, t } = useLanguage();
@@ -93,22 +92,9 @@ export default function OrderHistoryAndCommentsPanel({
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-950 text-snap-green">
             <History className="h-4 w-4" />
           </span>
-          <div>
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-900">
-              {t('Historial de la Orden y Comentarios Extras', 'Order History & Extra Comments')}
-            </h3>
-            <p className="text-[11px] text-slate-500">
-              {isConsultationOnly
-                ? t(
-                    'Puedes dejar notas de seguimiento (ej. llamada del cliente) en el historial sin modificar la orden.',
-                    'You can add follow-up notes (e.g., customer call) to the history without modifying the order.'
-                  )
-                : t(
-                    'Registro cronológico completo de eventos y comentarios del equipo técnico.',
-                    'Complete chronological log of events and workshop team comments.'
-                  )}
-            </p>
-          </div>
+          <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-900">
+            {t('Historial de la Orden y Comentarios Extras', 'Order History & Extra Comments')}
+          </h3>
         </div>
         <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-slate-600 ring-1 ring-slate-200">
           {history.length} {t('registros', 'entries')}
@@ -137,11 +123,7 @@ export default function OrderHistoryAndCommentsPanel({
         />
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-[11px] text-slate-400">
-            {commentInput.trim().length}/800 ·{' '}
-            {t(
-              'No modifica etapa, precio ni datos de la orden.',
-              'Does not modify stage, price, or order details.'
-            )}
+            {commentInput.trim().length}/800
           </span>
           <button
             type="submit"

@@ -762,12 +762,6 @@ function AdminWorkshopContent() {
         <h1 className="mt-4 text-2xl font-black text-slate-950">
           {t('Acceso Protegido con PIN — Portal Técnico', 'PIN Protected — Technician Portal')}
         </h1>
-        <p className="mt-2 text-sm text-slate-600">
-          {t(
-            'Para acceder al portal técnico debes validar tu PIN personal de 6 dígitos asignado por el Admin Máster e iniciar sesión con tu cuenta de técnico.',
-            'To enter the technician portal, verify your personal 6-digit PIN assigned by the Master Admin and sign in with your technician account.'
-          )}
-        </p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           <Link
             href="/"
@@ -885,20 +879,9 @@ function AdminWorkshopContent() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-snap-green-soft px-3 py-1 text-xs font-bold text-snap-green-dark">
-            <Wrench className="h-3.5 w-3.5" />
-            {isTech
-              ? t('Portal Técnico · Todas las Órdenes Activas del Taller', 'Tech Portal · All Active Workshop Orders')
-              : t('UniversSolder Lab Omaha · Consola de Taller', 'UniversSolder Lab Omaha · Workshop Console')}
-          </span>
-          <h1 className="mt-2 text-3xl font-black tracking-tight text-slate-950">
-            {t(
-              'Escáner de Código de Barras y Control de Etapas',
-              'Barcode Scanner & Repair Stage Control'
-            )}
-          </h1>
-        </div>
+        <h1 className="text-3xl font-black tracking-tight text-slate-950">
+          {t('Portal de Taller', 'Workshop Portal')}
+        </h1>
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

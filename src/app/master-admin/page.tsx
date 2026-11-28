@@ -4,7 +4,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import {
-  Crown,
   KeyRound,
   UserPlus,
   Wrench,
@@ -660,12 +659,6 @@ export default function MasterAdminPage() {
         <h1 className="mt-4 text-2xl font-black text-slate-950">
           {t('Acceso Restringido — Portal Admin Máster', 'Restricted — Master Admin Portal')}
         </h1>
-        <p className="mt-2 text-sm text-slate-600">
-          {t(
-            'Esta sección es exclusiva para el Admin Máster. Regresa a la bienvenida, selecciona Soy Técnico, ingresa tu PIN maestro de 6 dígitos e inicia sesión con tu correo principal verificado.',
-            'This section is exclusive to the Master Admin. Return to the welcome screen, choose I am a Technician, enter your 6-digit master PIN, and sign in with your verified primary email.'
-          )}
-        </p>
         <Link
           href="/"
           className="mt-6 inline-flex items-center gap-2 rounded-2xl bg-snap-green px-6 py-3 text-sm font-extrabold text-slate-950 transition hover:bg-snap-green-dark hover:text-white"
@@ -681,23 +674,13 @@ export default function MasterAdminPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4 rounded-3xl bg-slate-950 p-6 text-white shadow-kickoff sm:p-8">
         <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-snap-green/20 px-3 py-1 text-xs font-extrabold text-snap-green">
-            <Crown className="h-3.5 w-3.5" />
-            {t('Portal Admin Máster · Control Exclusivo', 'Master Admin Portal · Full Control')}
-          </span>
-          <h1 className="mt-3 text-3xl font-black tracking-tight">
-            {t('Gestión de Técnicos y PINs de Acceso', 'Technician & Access PIN Management')}
+          <h1 className="text-3xl font-black tracking-tight">
+            {t('Portal Admin Máster', 'Master Admin Portal')}
           </h1>
-          <p className="mt-1 text-sm text-slate-300">
-            {t(
-              'Crea cuentas de técnicos, administra usuarios, asigna o cambia PINs de 6 dígitos y actualiza tu PIN maestro.',
-              'Create technician accounts, manage users, assign or update 6-digit PINs, and manage your master PIN.'
-            )}
-          </p>
           {user?.email && (
             <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-slate-200">
               <ShieldCheck className="h-3.5 w-3.5 text-snap-green" />
-              {t('Correo principal verificado:', 'Verified primary email:')} {user.email}
+              {user.email}
             </p>
           )}
         </div>
@@ -846,14 +829,9 @@ export default function MasterAdminPage() {
             <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-slate-950 text-snap-green">
               <Lock className="h-5 w-5" />
             </span>
-            <div>
-              <h2 className="text-lg font-extrabold text-slate-950">
-                {t('Cambiar PIN del Admin Máster', 'Change Master Admin PIN')}
-              </h2>
-              <p className="text-xs text-slate-500">
-                {t('Solo visible en tu portal de Admin Máster.', 'Visible only in your Master Admin portal.')}
-              </p>
-            </div>
+            <h2 className="text-lg font-extrabold text-slate-950">
+              {t('Cambiar PIN del Admin Máster', 'Change Master Admin PIN')}
+            </h2>
           </div>
 
           <form onSubmit={handleChangeMasterPin} className="mt-5 space-y-3.5">
@@ -983,17 +961,9 @@ export default function MasterAdminPage() {
             onSubmit={handleUpdateWorkshopPin}
             className="mt-6 space-y-3 border-t border-slate-100 pt-5"
           >
-            <div>
-              <p className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
-                {t('PIN General de Técnicos (6 dígitos)', 'General Technician PIN (6 digits)')}
-              </p>
-              <p className="mt-0.5 text-[11px] text-slate-500">
-                {t(
-                  'PIN compartido que permite a tus técnicos entrar a Iniciar Sesión o Crear Cuenta.',
-                  'Shared PIN allowing your technicians to access Sign In or Create Account.'
-                )}
-              </p>
-            </div>
+            <p className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
+              {t('PIN General de Técnicos (6 dígitos)', 'General Technician PIN (6 digits)')}
+            </p>
 
             {/* Campo visor del PIN General asignado (solo visible para Admin Máster con botón de ojo) */}
             <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
@@ -1099,17 +1069,9 @@ export default function MasterAdminPage() {
             <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-snap-green-soft text-snap-green-dark">
               <UserPlus className="h-5 w-5" />
             </span>
-            <div>
-              <h2 className="text-lg font-extrabold text-slate-950">
-                {t('Añadir Nuevo Técnico', 'Add New Technician')}
-              </h2>
-              <p className="text-xs text-slate-500">
-                {t(
-                  'Asigna su PIN personal de 6 dígitos. Cuando el técnico cree su usuario y confirme su correo con el PIN de 6 dígitos enviado, quedará vinculado automáticamente.',
-                  'Assign their personal 6-digit PIN. Once the technician creates their account and confirms their email with the 6-digit verification PIN, it will link automatically.'
-                )}
-              </p>
-            </div>
+            <h2 className="text-lg font-extrabold text-slate-950">
+              {t('Añadir Nuevo Técnico', 'Add New Technician')}
+            </h2>
           </div>
 
           <form onSubmit={handleCreateTechnician} className="mt-5 space-y-3.5">
@@ -1256,17 +1218,9 @@ export default function MasterAdminPage() {
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-snap-green-soft text-snap-green-dark">
               <MapPin className="h-5 w-5" />
             </span>
-            <div>
-              <h2 className="text-lg font-extrabold text-slate-950">
-                {t('Dirección Oficial del Taller', 'Official Workshop Address')}
-              </h2>
-              <p className="text-xs text-slate-500">
-                {t(
-                  'Ubicación global utilizada en entregas locales, visitas al taller y todas las etiquetas UPS 4"×6". Editable en caso de mudanza.',
-                  'Global location used for local drop-offs, workshop visits, and all 4"×6" UPS labels. Editable anytime if you relocate.'
-                )}
-              </p>
-            </div>
+            <h2 className="text-lg font-extrabold text-slate-950">
+              {t('Dirección Oficial del Taller', 'Official Workshop Address')}
+            </h2>
           </div>
 
           <div className="flex items-center gap-3">
@@ -1436,20 +1390,9 @@ export default function MasterAdminPage() {
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-slate-950 text-snap-green">
               <Mail className="h-5 w-5" />
             </span>
-            <div>
-              <h2 className="text-lg font-extrabold text-slate-950">
-                {t(
-                  'Correo de Publicidad de la Compañía',
-                  'Company Publicity Email'
-                )}
-              </h2>
-              <p className="text-xs text-slate-500">
-                {t(
-                  'Correo oficial desde el cual se enviarán las notificaciones de mantenimiento general a los clientes cuando llegue la fecha asignada por el técnico.',
-                  'Official email address used to send general maintenance notices to clients when a technician-assigned alert date arrives.'
-                )}
-              </p>
-            </div>
+            <h2 className="text-lg font-extrabold text-slate-950">
+              {t('Correo de Publicidad de la Compañía', 'Company Publicity Email')}
+            </h2>
           </div>
 
           <div className="flex items-center gap-3">

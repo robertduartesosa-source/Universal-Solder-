@@ -134,17 +134,9 @@ export default function MasterArchivedOrdersPanel({
           <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-950 text-snap-green">
             <Archive className="h-5 w-5" />
           </span>
-          <div>
-            <h2 className="text-xl font-black tracking-tight text-slate-950">
-              {t('Órdenes Archivadas (Admin Máster)', 'Archived Orders (Master Admin)')}
-            </h2>
-            <p className="text-xs text-slate-500">
-              {t(
-                'Historial conservado en la base de datos. Ocultas en todas las bandejas del taller y admin activo, pero siempre visibles para el cliente.',
-                'History preserved in records. Hidden from all active workshop and admin queues, while always remaining visible to the client.'
-              )}
-            </p>
-          </div>
+          <h2 className="text-xl font-black tracking-tight text-slate-950">
+            {t('Órdenes Archivadas', 'Archived Orders')}
+          </h2>
         </div>
 
         <div className="relative w-full sm:w-72">

@@ -215,12 +215,6 @@ function ClientDashboardContent() {
         <h1 className="mt-4 text-2xl font-black text-slate-950">
           {t('Inicia sesión para ver tus reparaciones', 'Sign in to view your repairs')}
         </h1>
-        <p className="mt-2 text-sm text-slate-600">
-          {t(
-            'Accede al seguimiento de tus órdenes, etiquetas prepagadas UPS y cotizaciones pendientes de aprobación.',
-            'Access your order tracking, prepaid UPS labels, and quotes awaiting approval.'
-          )}
-        </p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           <Link
             href="/?portal=client&next=%2Fdashboard"
@@ -241,21 +235,10 @@ function ClientDashboardContent() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-extrabold uppercase tracking-widest text-snap-green-dark">
-            {t('Portal de Clientes', 'Client Portal')}
-          </p>
-          <h1 className="mt-1 text-3xl font-black tracking-tight text-slate-950">
-            {t('Hola,', 'Hello,')} {user.name}
-          </h1>
-          <p className="text-sm text-slate-600">
-            {t(
-              'Supervisa tus equipos en tiempo real y descarga tus etiquetas UPS en cualquier momento.',
-              'Monitor your devices in real time and download your UPS labels anytime.'
-            )}
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-3xl font-black tracking-tight text-slate-950">
+          {t('Hola,', 'Hello,')} {user.name}
+        </h1>
 
         <Link
           href="/diagnose"
@@ -277,12 +260,6 @@ function ClientDashboardContent() {
               <Package className="mx-auto h-9 w-9 text-slate-400" />
               <p className="mt-3 text-base font-bold text-slate-900">
                 {t('Aún no tienes órdenes registradas', 'You have no repair orders yet')}
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                {t(
-                  'Crea tu primera solicitud de reparación en menos de 60 segundos.',
-                  'Create your first repair request in under 60 seconds.'
-                )}
               </p>
               <Link
                 href="/diagnose"

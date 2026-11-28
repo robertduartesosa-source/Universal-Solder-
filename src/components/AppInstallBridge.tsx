@@ -265,12 +265,6 @@ export default function AppInstallBridge() {
               <p className="truncate text-xs font-extrabold text-slate-950">
                 {t('Instalar App UniversSolder', 'Install UniversSolder App')}
               </p>
-              <p className="line-clamp-2 text-[11px] leading-snug text-slate-500">
-                {t(
-                  'Ábrela desde tu inicio en pantalla completa como app nativa.',
-                  'Add to your Home Screen for a full-screen native app experience.'
-                )}
-              </p>
             </div>
             <button
               type="button"

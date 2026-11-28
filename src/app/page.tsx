@@ -22,7 +22,6 @@ import {
   BellRing,
   Smartphone,
   Camera,
-  Sparkles,
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api-client';
 import {
@@ -662,12 +661,6 @@ function WelcomeAuthContent() {
             <h1 className="mt-2 text-3xl font-black tracking-tight text-slate-950 sm:text-4xl">
               {t('¿Cómo deseas ingresar?', 'How would you like to sign in?')}
             </h1>
-            <p className="mt-2 text-sm text-slate-600">
-              {t(
-                'Selecciona tu perfil para acceder al portal correspondiente.',
-                'Select your role to continue to the corresponding portal.'
-              )}
-            </p>
           </div>
 
           {/* Opción destacada: Cotizar Reparación directo sin crear cuenta previa */}
@@ -675,25 +668,13 @@ function WelcomeAuthContent() {
             href="/diagnose?quote=1"
             className="quote-hero-card group mt-7 flex flex-col justify-between gap-4 rounded-3xl border-2 border-snap-green p-6 text-left shadow-sm transition hover:border-snap-green-dark hover:shadow-kickoff-hover sm:flex-row sm:items-center sm:p-7"
           >
-            <div className="flex items-start gap-4">
+            <div className="flex items-center gap-4">
               <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-snap-green text-slate-950 shadow-sm transition group-hover:bg-snap-green-dark group-hover:text-white">
                 <Camera className="h-6 w-6" />
               </span>
-              <div>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/90 px-2.5 py-0.5 text-[11px] font-extrabold text-snap-green-deep ring-1 ring-snap-green-border">
-                  <Sparkles className="h-3 w-3" />
-                  {t('Cotización Directa · Sin crear cuenta previa', 'Direct Quote · No upfront sign-up')}
-                </span>
-                <h2 className="mt-2 text-2xl font-black tracking-tight text-slate-950">
-                  {t('Cotizar mi Equipo', 'Get a Repair Quote')}
-                </h2>
-                <p className="mt-1 max-w-xl text-sm leading-relaxed text-slate-600">
-                  {t(
-                    'Selecciona tu producto, toma una foto del daño y recibe tu cotización técnica. Solo creas tu cuenta si aceptas la oferta para elegir la forma de entrega.',
-                    'Select your device, take a damage photo, and receive your technical quote. You only create an account if you accept the quote to choose your delivery method.'
-                  )}
-                </p>
-              </div>
+              <h2 className="text-2xl font-black tracking-tight text-slate-950">
+                {t('Cotizar mi Equipo', 'Get a Repair Quote')}
+              </h2>
             </div>
             <span className="inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl bg-snap-green px-5 py-3 text-sm font-extrabold text-slate-950 shadow-sm transition group-hover:bg-snap-green-dark group-hover:text-white">
               {t('Cotizar Ahora', 'Get a Quote')}
@@ -718,12 +699,6 @@ function WelcomeAuthContent() {
                 <h2 className="mt-5 text-2xl font-black tracking-tight text-slate-950">
                   {t('Soy Cliente', 'I am a Client')}
                 </h2>
-                <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                  {t(
-                    'Crea tu perfil o inicia sesión para registrar tu equipo, recibir evaluación técnica directa, coordinar entrega o envío UPS y seguir la reparación en vivo.',
-                    'Create your profile or sign in to submit your device, get a direct technical evaluation, coordinate delivery or UPS shipping, and track repairs live.'
-                  )}
-                </p>
               </div>
               <div className="mt-6 inline-flex items-center gap-2 text-sm font-extrabold text-snap-green-dark">
                 {t('Entrar al Portal de Clientes', 'Enter Client Portal')}
@@ -754,12 +729,6 @@ function WelcomeAuthContent() {
                 <h2 className="mt-5 text-2xl font-black tracking-tight text-white">
                   {t('Soy Técnico', 'I am a Technician')}
                 </h2>
-                <p className="mt-2 text-sm leading-relaxed text-slate-300">
-                  {t(
-                    'Ingresa tu PIN de 6 dígitos para acceder a tu portal de taller, escanear códigos de barras y actualizar etapas de reparación, o entrar como Admin Máster.',
-                    'Enter your 6-digit PIN to access the workshop portal, scan order barcodes, update repair stages, or unlock the Master Admin login.'
-                  )}
-                </p>
               </div>
               <div className="mt-6 inline-flex items-center gap-2 text-sm font-extrabold text-snap-green">
                 {t('Ingresar PIN de Técnico', 'Enter Technician PIN')}
@@ -799,12 +768,6 @@ function WelcomeAuthContent() {
               ? t('Inicia sesión como Cliente', 'Sign in as Client')
               : t('Crea tu perfil de Cliente', 'Create your Client Profile')}
           </h1>
-          <p className="mt-1 text-xs text-slate-500">
-            {t(
-              'Accede a tus reparaciones, cotizaciones, etiquetas UPS y seguimiento.',
-              'Access your repairs, repair quotes, UPS shipping labels, and live tracking.'
-            )}
-          </p>
 
           {maintenanceOrderParam && (
             <div className="mt-4 rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-xs">
@@ -1117,12 +1080,6 @@ function WelcomeAuthContent() {
             <h1 className="mt-4 text-2xl font-black tracking-tight text-slate-950">
               {t('PIN de Acceso Técnico', 'Technician Access PIN')}
             </h1>
-            <p className="mt-1 text-xs text-slate-500">
-              {t(
-                'Ingresa tu PIN personal de 6 dígitos entregado por el Admin Máster.',
-                'Enter your personal 6-digit PIN provided by the Master Admin.'
-              )}
-            </p>
           </div>
 
           <form
@@ -1246,14 +1203,6 @@ function WelcomeAuthContent() {
                 : t('Validar PIN de 6 Dígitos', 'Verify 6-Digit PIN')}
             </button>
           </form>
-
-          <p className="mt-4 flex items-center justify-center gap-1.5 text-center text-[11px] text-slate-400">
-            <Crown className="h-3.5 w-3.5 text-snap-green-dark" />
-            {t(
-              'El PIN maestro habilita el login exclusivo del Admin Máster; un PIN de técnico habilita el acceso de taller.',
-              'Master PIN unlocks the exclusive Master Admin login; a technician PIN unlocks workshop access.'
-            )}
-          </p>
         </div>
       )}
 
@@ -1277,7 +1226,7 @@ function WelcomeAuthContent() {
 
           <div className="inline-flex items-center gap-1.5 rounded-full bg-slate-950 px-3 py-1 text-xs font-bold text-snap-green">
             <Crown className="h-3.5 w-3.5" />
-            {t('PIN Maestro Validado · Acceso Exclusivo', 'Master PIN Verified · Exclusive Access')}
+            {t('PIN Maestro Validado', 'Master PIN Verified')}
           </div>
 
           <h1 className="mt-3 text-2xl font-black tracking-tight text-slate-950">
@@ -1285,17 +1234,6 @@ function WelcomeAuthContent() {
               ? t('Login de Admin Máster', 'Master Admin Sign In')
               : t('Configurar Admin Máster', 'Set Up Master Admin')}
           </h1>
-          <p className="mt-1 text-xs text-slate-500">
-            {masterGate.masterConfigured
-              ? t(
-                  'Ingresa tu correo principal verificado y contraseña para abrir el Portal Admin Máster.',
-                  'Enter your verified primary email and password to open the Master Admin Portal.'
-                )
-              : t(
-                  'Registra por única vez tu correo principal y contraseña. Deberás confirmar el correo con el PIN de 6 dígitos antes de acceder.',
-                  'Register your primary email and password once. Confirming your email with the 6-digit PIN is mandatory before entering.'
-                )}
-          </p>
 
           {resetMode === 'master' ? (
             <form onSubmit={handleSendPasswordReset} className="mt-5 space-y-4">
@@ -1578,17 +1516,6 @@ function WelcomeAuthContent() {
               ? t('Inicio de Sesión de Técnico', 'Technician Sign In')
               : t('Crear Cuenta de Técnico', 'Create Technician Account')}
           </h1>
-          <p className="mt-1 text-xs text-slate-500">
-            {techTab === 'login'
-              ? t(
-                  'Inicia sesión con tu cuenta de técnico para ingresar al portal de taller.',
-                  'Sign in with your technician account to access the workshop portal.'
-                )
-              : t(
-                  'Registra tus credenciales de técnico. Quedarán visibles y administradas por el Admin Máster.',
-                  'Register your technician credentials. They will be managed by the Master Admin.'
-                )}
-          </p>
 
           {/* Pestañas Iniciar Sesión / Crear Cuenta para Técnicos */}
           <div className="mt-5 grid grid-cols-2 rounded-2xl bg-slate-100 p-1">

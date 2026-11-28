@@ -787,21 +787,9 @@ export default function DeviceCaptureWizard() {
           onSubmit={handleSubmitForEvaluation}
           className="space-y-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-kickoff sm:p-8"
         >
-          <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-snap-green-soft px-3 py-1 text-xs font-bold text-snap-green-dark">
-              <ClipboardCheck className="h-3.5 w-3.5" />
-              {t('Paso 1 · Registro del Equipo', 'Step 1 · Device Intake')}
-            </span>
-            <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-950">
-              {t('¿Qué equipo deseas reparar?', 'Which device needs repair?')}
-            </h2>
-            <p className="mt-1 text-sm text-slate-500">
-              {t(
-                'Selecciona la categoría, sube fotos del daño y describe la falla. Un técnico evaluará tu dispositivo en detalle y te enviará los pasos y el precio final.',
-                'Select the category, upload damage photos, and describe the issue. A technician will evaluate your device in depth and send you the exact steps and final price.'
-              )}
-            </p>
-          </div>
+          <h2 className="text-2xl font-extrabold tracking-tight text-slate-950">
+            {t('¿Qué equipo deseas reparar?', 'Which device needs repair?')}
+          </h2>
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
             {DEVICE_CATEGORIES.map((item) => {
@@ -1026,12 +1014,6 @@ export default function DeviceCaptureWizard() {
                     'Your device is being evaluated by our technicians'
                   )}
                 </h2>
-                <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-slate-600">
-                  {t(
-                    'Se mostrará el resultado de la evaluación en breve. Un técnico especializado revisará tu reporte y fotos a profundidad para definir los pasos exactos de reparación y el precio final del arreglo.',
-                    'The evaluation result will be shown shortly. A specialized technician will review your report and photos in depth to define the exact repair steps and final price.'
-                  )}
-                </p>
               </div>
             </div>
 
@@ -1083,12 +1065,6 @@ export default function DeviceCaptureWizard() {
                 </p>
                 <p className="mt-1 text-sm font-extrabold text-slate-950">
                   {t('Plan y Precio Final', 'Repair Plan & Final Price')}
-                </p>
-                <p className="text-xs text-slate-500">
-                  {t(
-                    'Tú decidirás si continuar o rechazar la oferta.',
-                    'You will decide whether to continue or decline the offer.'
-                  )}
                 </p>
               </div>
             </div>
@@ -1237,15 +1213,6 @@ export default function DeviceCaptureWizard() {
               deviceLabel={`${getCategoryLabel(activeOrder.device.category, locale)} · ${activeOrder.device.brand} ${activeOrder.device.model}`}
             />
 
-            {!hasRealAccount && activeOrder.evaluationStatus !== 'FULFILLMENT_CONFIRMED' && (
-              <div className="rounded-2xl border border-snap-green-border bg-snap-green-soft/60 px-4 py-3 text-xs font-semibold text-slate-800">
-                {t(
-                  '¿Te conviene esta cotización? Al hacer clic en "Aceptar Cotización y Continuar", crea tu cuenta en segundos y pasarás directo a elegir la forma de entrega.',
-                  'Happy with this quote? Click "Accept Quote & Continue", create your account in seconds, and you will land directly on delivery method selection.'
-                )}
-              </div>
-            )}
-
             {/* Botones de decisión del cliente: Continuar a la entrega o Rechazar oferta */}
             <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-2 sm:flex-row sm:items-center sm:justify-between">
               {activeOrder.evaluationStatus === 'FULFILLMENT_CONFIRMED' ? (
@@ -1350,12 +1317,6 @@ export default function DeviceCaptureWizard() {
               'Create your account to choose a delivery method'
             )}
           </h2>
-          <p className="mx-auto mt-2 max-w-md text-sm text-slate-600">
-            {t(
-              'Para continuar con la cotización aceptada y coordinar envío UPS, recogida local o entrega en taller, necesitas crear tu cuenta de cliente.',
-              'To proceed with your accepted quote and arrange UPS shipping, local pickup, or workshop drop-off, please create your client account.'
-            )}
-          </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <button
               type="button"
@@ -1418,14 +1379,6 @@ export default function DeviceCaptureWizard() {
                     )
                   : t('¿Cómo nos harás llegar tu equipo?', 'How will you send us your device?')}
               </h2>
-              {isUpdatingExistingDelivery && (
-                <p className="mt-1 text-xs leading-relaxed text-slate-600 sm:text-sm">
-                  {t(
-                    'Al guardar, el cambio se actualizará de inmediato en tu línea de tiempo y en el panel de nuestro taller.',
-                    'When you save, the change will update immediately on your timeline and in our workshop dashboard.'
-                  )}
-                </p>
-              )}
             </div>
 
             <FulfillmentMethodSelector
@@ -1595,17 +1548,9 @@ export default function DeviceCaptureWizard() {
         open={accountGateOpen}
         defaultTab="register"
         allowAnonymous={false}
-        badgeOverride={t(
-          'Paso obligatorio · Guardar tu Cotización',
-          'Required step · Save your Quote'
-        )}
         titleOverride={t(
           'Crea tu cuenta para continuar',
           'Create your account to continue'
-        )}
-        subtitleOverride={t(
-          'Al completar tu registro aceptarás esta cotización y pasarás directo a elegir la forma de entrega (UPS, Retiro Local o Taller).',
-          'Once registered, your quote will be accepted and you will go straight to choosing your delivery method (UPS, Local Pickup, or Lab Drop-off).'
         )}
         redirectNextPath={
           activeOrder

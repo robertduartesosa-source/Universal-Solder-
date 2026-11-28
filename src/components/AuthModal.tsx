@@ -199,24 +199,21 @@ export default function AuthModal({
         </button>
 
         <div className="mb-6">
-          <div className="inline-flex items-center gap-2 rounded-full bg-snap-green-soft px-3 py-1 text-xs font-semibold text-snap-green-dark">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            {badgeOverride ||
-              t('Portal de Clientes UniversSolder', 'UniversSolder Client Portal')}
-          </div>
-          <h2 className="mt-3 text-2xl font-bold tracking-tight text-slate-900">
+          {badgeOverride && (
+            <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-snap-green-soft px-3 py-1 text-xs font-semibold text-snap-green-dark">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              {badgeOverride}
+            </div>
+          )}
+          <h2 className="text-2xl font-bold tracking-tight text-slate-900">
             {titleOverride ||
               (tab === 'login'
-                ? t('Iniciar Sesión (Cliente)', 'Sign In (Client)')
-                : t('Crear Perfil de Cliente', 'Create Client Profile'))}
+                ? t('Iniciar Sesión', 'Sign In')
+                : t('Crear Cuenta', 'Create Account'))}
           </h2>
-          <p className="mt-1 text-sm text-slate-500">
-            {subtitleOverride ||
-              t(
-                'Si eres Técnico o Admin Máster, ingresa con tu PIN de 6 dígitos desde la bienvenida.',
-                'If you are a Technician or Master Admin, enter your 6-digit PIN from the welcome screen.'
-              )}
-          </p>
+          {subtitleOverride && (
+            <p className="mt-1 text-sm text-slate-500">{subtitleOverride}</p>
+          )}
         </div>
 
         <div className="mb-5 grid grid-cols-2 rounded-2xl bg-slate-100 p-1">

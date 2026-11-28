@@ -132,12 +132,6 @@ export default function PendingQuotesSection({
                 </span>
               )}
             </div>
-            <p className="mt-1 text-xs text-slate-600 sm:text-sm">
-              {t(
-                'Aquí llegan todas las cotizaciones online creadas desde el atajo de inicio antes de que el cliente confirme el envío o entrega. Al confirmar entrega, pasan automáticamente a la Cola del Taller.',
-                'All online quotes submitted from the homepage shortcut arrive here before the client confirms delivery. Once confirmed, they automatically move into the Workshop Queue.'
-              )}
-            </p>
           </div>
         </div>
 

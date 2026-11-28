@@ -216,17 +216,9 @@ export default function MaintenanceAlertControl({
               <BellOff className="h-4 w-4" />
             )}
           </span>
-          <div>
-            <p className="text-xs font-extrabold uppercase tracking-wider text-slate-900">
-              {t('Aviso de Mantenimiento General', 'General Maintenance Alert')}
-            </p>
-            <p className="text-[11px] text-slate-500">
-              {t(
-                'Opcional por orden. Solo se exigirá mantenimiento y se avisará al cliente si el técnico activa esta alerta.',
-                'Optional per order. Maintenance is only required and notified to the client if a technician enables this alert.'
-              )}
-            </p>
-          </div>
+          <p className="self-center text-xs font-extrabold uppercase tracking-wider text-slate-900">
+            {t('Aviso de Mantenimiento General', 'General Maintenance Alert')}
+          </p>
         </div>
 
         <span

@@ -83,17 +83,6 @@ function ClientAccessContent() {
             ? t('Continuando en la app UniversSolder...', 'Continuing in the UniversSolder App...')
             : t('Abriendo tu Portal de Clientes...', 'Opening your Client Portal...')}
         </h1>
-        <p className="mt-1.5 text-xs text-slate-500">
-          {user
-            ? t(
-                'Sesión detectada. Te llevamos directo a tus órdenes.',
-                'Active session detected. Taking you straight to your orders.'
-              )
-            : t(
-                'Te redirigimos al inicio de sesión de clientes.',
-                'Redirecting you to Client Sign In.'
-              )}
-        </p>
 
         <div className="mt-5 flex justify-center">
           <Link

@@ -611,20 +611,12 @@ export default function OrderTrackingDetailPage() {
           />
           {order.evaluationStatus === 'PENDING_EVALUATION' && (
             <div className="space-y-4 rounded-3xl border border-snap-green-border bg-white p-5 shadow-kickoff sm:p-6">
-              <div>
-                <h2 className="text-lg font-black text-slate-950 sm:text-xl">
-                  {t(
-                    'Tu dispositivo está siendo evaluado por nuestros técnicos',
-                    'Your device is being evaluated by our technicians'
-                  )}
-                </h2>
-                <p className="mt-1 text-xs leading-relaxed text-slate-600 sm:text-sm">
-                  {t(
-                    'Se mostrará el resultado de la evaluación en breve con los pasos exactos y el precio final del arreglo.',
-                    'The evaluation result will appear shortly with the exact repair steps and final price.'
-                  )}
-                </p>
-              </div>
+              <h2 className="text-lg font-black text-slate-950 sm:text-xl">
+                {t(
+                  'Tu dispositivo está siendo evaluado por nuestros técnicos',
+                  'Your device is being evaluated by our technicians'
+                )}
+              </h2>
               <WorkshopEvaluationAnimation
                 technicianName={getDisplayTechnicianName(order)}
                 orderNumber={order.orderNumber}

@@ -166,17 +166,11 @@ export default function FulfillmentMethodSelector({
           >
             {t('Etiqueta Prepagada UPS', 'Prepaid UPS Label')}
           </p>
-          <p className="mt-1 text-xs text-slate-600">
-            {upsEnabled
-              ? t(
-                  'Generamos tu etiqueta UPS Ground en PDF con código de rastreo y código interno UniversSolder.',
-                  'We generate your printable PDF UPS Ground label with tracking and UniversSolder barcode.'
-                )
-              : t(
-                  'Este método de entrega no está disponible por el momento.',
-                  'This delivery method is not available at the moment.'
-                )}
-          </p>
+          {!upsEnabled && (
+            <p className="mt-1 text-xs text-slate-600">
+              {t('No disponible por el momento.', 'Not available at the moment.')}
+            </p>
+          )}
         </button>
 
         {/* Módulo 2: Retiro y Entrega Local (a domicilio / lugar preferido) */}
@@ -218,17 +212,11 @@ export default function FulfillmentMethodSelector({
           >
             {t('Retiro y Entrega Local', 'Local Pickup & Delivery')}
           </p>
-          <p className="mt-1 text-xs text-slate-600">
-            {localEnabled
-              ? t(
-                  'Vamos al lugar de tu preferencia a recoger y entregar tu dispositivo. Define ambas direcciones y acepta la tarifa con tu técnico.',
-                  'We come to your preferred locations to pick up and deliver your device. Enter both addresses and agree on the fee with your technician.'
-                )
-              : t(
-                  'Este método de entrega no está disponible por el momento.',
-                  'This delivery method is not available at the moment.'
-                )}
-          </p>
+          {!localEnabled && (
+            <p className="mt-1 text-xs text-slate-600">
+              {t('No disponible por el momento.', 'Not available at the moment.')}
+            </p>
+          )}
         </button>
 
         {/* Módulo 3: Visita en el Taller */}

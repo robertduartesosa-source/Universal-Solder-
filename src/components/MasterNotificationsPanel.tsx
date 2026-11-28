@@ -355,20 +355,9 @@ export default function MasterNotificationsPanel({
           <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-950 text-snap-green">
             <BellRing className="h-5 w-5" />
           </span>
-          <div>
-            <h2 className="text-xl font-black tracking-tight text-slate-950">
-              {t(
-                'Bandeja de Notificaciones · Mantenimiento General',
-                'Notification Inbox · General Maintenance'
-              )}
-            </h2>
-            <p className="text-xs text-slate-500">
-              {t(
-                'Avisos automáticos cuando llega la fecha asignada por el técnico y citas creadas por clientes.',
-                'Automatic alerts when a technician-assigned maintenance date arrives, plus client-booked appointments.'
-              )}
-            </p>
-          </div>
+          <h2 className="text-xl font-black tracking-tight text-slate-950">
+            {t('Bandeja de Notificaciones', 'Notification Inbox')}
+          </h2>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

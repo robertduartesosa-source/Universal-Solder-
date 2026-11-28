@@ -170,17 +170,9 @@ export default function FulfillmentMethodsAdminControl({
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-snap-green-soft text-snap-green-dark">
             <SlidersHorizontal className="h-5 w-5" />
           </span>
-          <div>
-            <h2 className="text-base font-extrabold text-slate-950 sm:text-lg">
-              {t('Métodos de Entrega Disponibles', 'Available Delivery Methods')}
-            </h2>
-            <p className="text-xs text-slate-500">
-              {t(
-                'Activa o desactiva cada método de entrega. Los desactivados aparecerán al cliente como "No disponible por el momento".',
-                'Enable or disable each delivery method. Disabled options will appear to clients as "Not available at the moment".'
-              )}
-            </p>
-          </div>
+          <h2 className="text-base font-extrabold text-slate-950 sm:text-lg">
+            {t('Métodos de Entrega Disponibles', 'Available Delivery Methods')}
+          </h2>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -246,14 +238,9 @@ export default function FulfillmentMethodsAdminControl({
                       >
                         <Icon className="h-4 w-4" />
                       </span>
-                      <div>
-                        <p className="text-sm font-extrabold text-slate-950">
-                          {m.title}
-                        </p>
-                        <p className="mt-0.5 text-[11px] leading-snug text-slate-600">
-                          {m.description}
-                        </p>
-                      </div>
+                      <p className="self-center text-sm font-extrabold text-slate-950">
+                        {m.title}
+                      </p>
                     </div>
                   </div>
 
