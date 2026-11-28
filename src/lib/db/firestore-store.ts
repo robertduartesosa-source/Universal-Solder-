@@ -2441,11 +2441,29 @@ export class FirestoreRepository implements SnapFixRepository {
     actorId?: string;
     actorName: string;
     actorRole: UserRole;
+    claimOwner?: {
+      userId: string;
+      customerName: string;
+      customerEmail: string;
+      customerPhone?: string;
+    };
   }): Promise<RepairOrder | null> {
     const order = await this.findOrderByKey(input.orderKey);
     if (!order) return null;
 
     const now = new Date().toISOString();
+    if (input.claimOwner) {
+      order.userId = input.claimOwner.userId;
+      if (input.claimOwner.customerName.trim()) {
+        order.customerName = input.claimOwner.customerName.trim();
+      }
+      if (input.claimOwner.customerEmail.trim()) {
+        order.customerEmail = input.claimOwner.customerEmail.trim().toLowerCase();
+      }
+      if (input.claimOwner.customerPhone?.trim()) {
+        order.customerPhone = input.claimOwner.customerPhone.trim();
+      }
+    }
     order.quote.status = input.decision;
     if (input.decision === 'APPROVED') {
       order.quote.approvedAt = now;

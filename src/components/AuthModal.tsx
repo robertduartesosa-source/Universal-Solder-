@@ -15,6 +15,11 @@ import type { UserProfile } from '@/types/snapfix';
 interface AuthModalProps {
   open: boolean;
   defaultTab?: 'login' | 'register';
+  allowAnonymous?: boolean;
+  badgeOverride?: string;
+  titleOverride?: string;
+  subtitleOverride?: string;
+  redirectNextPath?: string;
   onClose: () => void;
   onAuthenticated: (user: UserProfile) => void;
 }
@@ -22,6 +27,11 @@ interface AuthModalProps {
 export default function AuthModal({
   open,
   defaultTab = 'login',
+  allowAnonymous = true,
+  badgeOverride,
+  titleOverride,
+  subtitleOverride,
+  redirectNextPath,
   onClose,
   onAuthenticated,
 }: AuthModalProps) {
@@ -191,18 +201,21 @@ export default function AuthModal({
         <div className="mb-6">
           <div className="inline-flex items-center gap-2 rounded-full bg-snap-green-soft px-3 py-1 text-xs font-semibold text-snap-green-dark">
             <ShieldCheck className="h-3.5 w-3.5" />
-            {t('Portal de Clientes UniversSolder', 'UniversSolder Client Portal')}
+            {badgeOverride ||
+              t('Portal de Clientes UniversSolder', 'UniversSolder Client Portal')}
           </div>
           <h2 className="mt-3 text-2xl font-bold tracking-tight text-slate-900">
-            {tab === 'login'
-              ? t('Iniciar Sesión (Cliente)', 'Sign In (Client)')
-              : t('Crear Perfil de Cliente', 'Create Client Profile')}
+            {titleOverride ||
+              (tab === 'login'
+                ? t('Iniciar Sesión (Cliente)', 'Sign In (Client)')
+                : t('Crear Perfil de Cliente', 'Create Client Profile'))}
           </h2>
           <p className="mt-1 text-sm text-slate-500">
-            {t(
-              'Si eres Técnico o Admin Máster, ingresa con tu PIN de 6 dígitos desde la bienvenida.',
-              'If you are a Technician or Master Admin, enter your 6-digit PIN from the welcome screen.'
-            )}
+            {subtitleOverride ||
+              t(
+                'Si eres Técnico o Admin Máster, ingresa con tu PIN de 6 dígitos desde la bienvenida.',
+                'If you are a Technician or Master Admin, enter your 6-digit PIN from the welcome screen.'
+              )}
           </p>
         </div>
 
@@ -304,8 +317,10 @@ export default function AuthModal({
             <FirebaseAuthProvidersBar
               role="CLIENT"
               intent={tab}
+              allowAnonymous={allowAnonymous}
               prefillName={name}
               prefillPhone={phone}
+              redirectNextPath={redirectNextPath}
               disabled={submitting}
               onAuthenticated={onAuthenticated}
               onError={setError}

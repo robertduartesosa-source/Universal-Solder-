@@ -46,6 +46,7 @@ export default function Navbar() {
           ]
         : [
             { href: '/', label: t('Bienvenida', 'Welcome'), icon: Home },
+            { href: '/diagnose?quote=1', label: t('Cotizar', 'Get Quote'), icon: Camera },
             { href: '/track', label: t('Rastrear Orden', 'Track Order'), icon: ScanBarcode },
           ];
 
@@ -75,10 +76,11 @@ export default function Navbar() {
           <nav className="hidden items-center gap-1 md:flex">
             {navItems.map((item) => {
               const Icon = item.icon;
+              const baseHref = item.href.split('?')[0];
               const active =
-                item.href === '/'
+                baseHref === '/'
                   ? pathname === '/'
-                  : pathname === item.href || pathname?.startsWith(`${item.href}/`);
+                  : pathname === baseHref || pathname?.startsWith(`${baseHref}/`);
               return (
                 <Link
                   key={item.href}
@@ -171,10 +173,11 @@ export default function Navbar() {
         >
           {navItems.map((item) => {
             const Icon = item.icon;
+            const baseHref = item.href.split('?')[0];
             const active =
-              item.href === '/'
+              baseHref === '/'
                 ? pathname === '/'
-                : pathname === item.href || pathname?.startsWith(`${item.href}/`);
+                : pathname === baseHref || pathname?.startsWith(`${baseHref}/`);
             return (
               <Link
                 key={item.href}

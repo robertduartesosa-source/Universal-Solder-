@@ -21,6 +21,8 @@ import {
   Crown,
   BellRing,
   Smartphone,
+  Camera,
+  Sparkles,
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api-client';
 import {
@@ -668,7 +670,38 @@ function WelcomeAuthContent() {
             </p>
           </div>
 
-          <div className="mt-8 grid gap-4 md:grid-cols-2">
+          {/* Opción destacada: Cotizar Reparación directo sin crear cuenta previa */}
+          <Link
+            href="/diagnose?quote=1"
+            className="group mt-7 flex flex-col justify-between gap-4 rounded-3xl border-2 border-snap-green bg-gradient-to-br from-snap-green-soft via-white to-snap-green-soft/60 p-6 text-left shadow-sm transition hover:border-snap-green-dark hover:shadow-kickoff-hover sm:flex-row sm:items-center sm:p-7"
+          >
+            <div className="flex items-start gap-4">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-snap-green text-slate-950 shadow-sm transition group-hover:bg-slate-950 group-hover:text-snap-green">
+                <Camera className="h-6 w-6" />
+              </span>
+              <div>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/90 px-2.5 py-0.5 text-[11px] font-extrabold text-snap-green-deep ring-1 ring-snap-green-border">
+                  <Sparkles className="h-3 w-3" />
+                  {t('Cotización Directa · Sin crear cuenta previa', 'Direct Quote · No upfront sign-up')}
+                </span>
+                <h2 className="mt-2 text-2xl font-black tracking-tight text-slate-950">
+                  {t('Cotizar mi Equipo', 'Get a Repair Quote')}
+                </h2>
+                <p className="mt-1 max-w-xl text-sm leading-relaxed text-slate-600">
+                  {t(
+                    'Selecciona tu producto, toma una foto del daño y recibe tu cotización técnica. Solo creas tu cuenta si aceptas la oferta para elegir la forma de entrega.',
+                    'Select your device, take a damage photo, and receive your technical quote. You only create an account if you accept the quote to choose your delivery method.'
+                  )}
+                </p>
+              </div>
+            </div>
+            <span className="inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl bg-snap-green px-5 py-3 text-sm font-extrabold text-slate-950 shadow-sm transition group-hover:bg-slate-950 group-hover:text-white">
+              {t('Cotizar Ahora', 'Get a Quote')}
+              <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" />
+            </span>
+          </Link>
+
+          <div className="mt-4 grid gap-4 md:grid-cols-2">
             {/* Tarjeta 1: Soy Cliente */}
             <button
               type="button"

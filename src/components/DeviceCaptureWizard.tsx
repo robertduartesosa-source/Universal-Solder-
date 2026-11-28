@@ -37,6 +37,7 @@ import { apiFetch } from '@/lib/api-client';
 import { subscribeToOrdersSync } from '@/lib/live-sync';
 import { useAuth } from './AuthProvider';
 import { useLanguage } from './LanguageProvider';
+import AuthModal from './AuthModal';
 import FulfillmentMethodSelector, {
   type FulfillmentFormState,
 } from './FulfillmentMethodSelector';
@@ -47,6 +48,7 @@ import type {
   FulfillmentMethod,
   FulfillmentMethodsConfig,
   RepairOrder,
+  UserProfile,
   WorkshopAddress,
 } from '@/types/snapfix';
 
@@ -78,12 +80,26 @@ async function compressImageFile(file: File): Promise<string> {
 }
 
 export default function DeviceCaptureWizard() {
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
   const { locale, t } = useLanguage();
   const router = useRouter();
   const searchParams = useSearchParams();
   const requestedOrderKey = searchParams.get('order')?.trim() || '';
   const editDeliveryMode = searchParams.get('editDelivery') === '1';
+  const quoteMode = searchParams.get('quote') === '1';
+  const autoAcceptQuote = searchParams.get('autoAcceptQuote') === '1';
+
+  const hasRealAccount = Boolean(
+    user &&
+      user.authProvider !== 'anonymous' &&
+      (user.authProvider === 'google' ||
+        user.authProvider === 'phone' ||
+        user.emailVerified === true)
+  );
+
+  const [accountGateOpen, setAccountGateOpen] = useState(false);
+  const [pendingAcceptAfterAuth, setPendingAcceptAfterAuth] = useState(false);
+  const autoAcceptHandledRef = useRef(false);
 
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [category, setCategory] = useState<DeviceCategory>('CONSOLE');
@@ -198,9 +214,13 @@ export default function DeviceCaptureWizard() {
   }, [enabledMethods, fulfillmentMethod]);
 
   useEffect(() => {
-    if (user) {
-      setCustomerName((prev) => prev || user.name);
-      setCustomerEmail((prev) => prev || user.email);
+    if (user && user.authProvider !== 'anonymous') {
+      setCustomerName((prev) =>
+        !prev || prev === 'Cliente en Cotización' || prev === 'Quote Visitor'
+          ? user.name
+          : prev
+      );
+      setCustomerEmail((prev) => prev || user.email || '');
       setCustomerPhone((prev) => prev || user.phone || '');
     }
   }, [user]);
@@ -443,7 +463,8 @@ export default function DeviceCaptureWizard() {
         method: 'POST',
         body: JSON.stringify({
           pendingEvaluation: true,
-          customerName: customerName || user?.name,
+          guestQuote: !user,
+          customerName: customerName || user?.name || undefined,
           customerEmail: (customerEmail || user?.email || '').trim() || undefined,
           customerPhone: customerPhone || user?.phone || undefined,
           device: {
@@ -459,11 +480,10 @@ export default function DeviceCaptureWizard() {
       setActiveOrder(res.order);
       setStep(2);
       if (typeof window !== 'undefined') {
-        window.history.replaceState(
-          null,
-          '',
-          `/diagnose?order=${encodeURIComponent(res.order.orderNumber)}`
-        );
+        const nextUrl = quoteMode || !user
+          ? `/diagnose?quote=1&order=${encodeURIComponent(res.order.orderNumber)}`
+          : `/diagnose?order=${encodeURIComponent(res.order.orderNumber)}`;
+        window.history.replaceState(null, '', nextUrl);
       }
     } catch (err) {
       setError(
@@ -479,9 +499,77 @@ export default function DeviceCaptureWizard() {
     }
   }
 
-  // Paso 2B: Cliente decide Continuar a la entrega o Rechazar oferta
+  const completeApprovedOffer = useCallback(
+    async (orderToApprove: RepairOrder, authenticatedUser?: UserProfile | null) => {
+      setError(null);
+      setSubmittingDecision(true);
+      try {
+        const res = await apiFetch<{ order: RepairOrder }>(
+          `/api/orders/${encodeURIComponent(orderToApprove.orderNumber)}`,
+          {
+            method: 'PATCH',
+            body: JSON.stringify({ decision: 'APPROVED' }),
+          }
+        );
+        setActiveOrder(res.order);
+        const owner = authenticatedUser ?? user;
+        if (owner && owner.authProvider !== 'anonymous') {
+          setCustomerName(res.order.customerName || owner.name);
+          setCustomerEmail(res.order.customerEmail || owner.email || '');
+          setCustomerPhone(res.order.customerPhone || owner.phone || '');
+        }
+        setPendingAcceptAfterAuth(false);
+        setStep(3);
+        if (typeof window !== 'undefined') {
+          window.history.replaceState(
+            null,
+            '',
+            `/diagnose?order=${encodeURIComponent(res.order.orderNumber)}`
+          );
+        }
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : t(
+                'No se pudo registrar tu respuesta sobre la oferta.',
+                'Could not record your decision on the offer.'
+              )
+        );
+      } finally {
+        setSubmittingDecision(false);
+      }
+    },
+    [t, user]
+  );
+
+  // Si volvió de redirección Google con ?autoAcceptQuote=1, acepta la cotización y cae directo al Paso 3
+  useEffect(() => {
+    if (!autoAcceptQuote || autoAcceptHandledRef.current) return;
+    if (!activeOrder || !hasRealAccount) return;
+    if (activeOrder.evaluationStatus === 'EVALUATION_APPROVED') {
+      autoAcceptHandledRef.current = true;
+      void completeApprovedOffer(activeOrder, user);
+    } else if (activeOrder.evaluationStatus === 'CLIENT_ACCEPTED') {
+      autoAcceptHandledRef.current = true;
+      setStep(3);
+    }
+  }, [activeOrder, autoAcceptQuote, completeApprovedOffer, hasRealAccount, user]);
+
+  // Paso 2B: Cliente decide Aceptar Cotización (obliga a crear cuenta si no tiene una) o Rechazar oferta
   async function handleOfferDecision(decision: 'APPROVED' | 'REJECTED') {
     if (!activeOrder) return;
+    if (decision === 'APPROVED') {
+      if (!hasRealAccount) {
+        setError(null);
+        setPendingAcceptAfterAuth(true);
+        setAccountGateOpen(true);
+        return;
+      }
+      await completeApprovedOffer(activeOrder, user);
+      return;
+    }
+
     setError(null);
     setSubmittingDecision(true);
     try {
@@ -489,13 +577,10 @@ export default function DeviceCaptureWizard() {
         `/api/orders/${encodeURIComponent(activeOrder.orderNumber)}`,
         {
           method: 'PATCH',
-          body: JSON.stringify({ decision }),
+          body: JSON.stringify({ decision: 'REJECTED' }),
         }
       );
       setActiveOrder(res.order);
-      if (decision === 'APPROVED') {
-        setStep(3);
-      }
     } catch (err) {
       setError(
         err instanceof Error
@@ -910,8 +995,10 @@ export default function DeviceCaptureWizard() {
           >
             <ClipboardCheck className="h-5 w-5" />
             {submittingRequest
-              ? t('Enviando al taller para evaluación...', 'Submitting to workshop for evaluation...')
-              : t('Solicitar Evaluación Técnica', 'Request Technical Evaluation')}
+              ? t('Enviando al taller para cotización...', 'Submitting to workshop for quote...')
+              : !hasRealAccount || quoteMode
+                ? t('Solicitar Cotización Técnica', 'Request Technical Quote')
+                : t('Solicitar Evaluación Técnica', 'Request Technical Evaluation')}
           </button>
         </form>
       )}
@@ -1006,13 +1093,23 @@ export default function DeviceCaptureWizard() {
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-              <Link
-                href="/dashboard"
-                className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                {t('Ir a Mi Portal (puedes volver luego)', 'Go to My Portal (return anytime)')}
-              </Link>
+              {hasRealAccount ? (
+                <Link
+                  href="/dashboard"
+                  className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  {t('Ir a Mi Portal (puedes volver luego)', 'Go to My Portal (return anytime)')}
+                </Link>
+              ) : (
+                <Link
+                  href="/"
+                  className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  {t('Volver al Inicio', 'Back to Home')}
+                </Link>
+              )}
 
               <button
                 type="button"
@@ -1139,6 +1236,15 @@ export default function DeviceCaptureWizard() {
               deviceLabel={`${getCategoryLabel(activeOrder.device.category, locale)} · ${activeOrder.device.brand} ${activeOrder.device.model}`}
             />
 
+            {!hasRealAccount && activeOrder.evaluationStatus !== 'FULFILLMENT_CONFIRMED' && (
+              <div className="rounded-2xl border border-snap-green-border bg-snap-green-soft/60 px-4 py-3 text-xs font-semibold text-slate-800">
+                {t(
+                  '¿Te conviene esta cotización? Al hacer clic en "Aceptar Cotización y Continuar", crea tu cuenta en segundos y pasarás directo a elegir la forma de entrega.',
+                  'Happy with this quote? Click "Accept Quote & Continue", create your account in seconds, and you will land directly on delivery method selection.'
+                )}
+              </div>
+            )}
+
             {/* Botones de decisión del cliente: Continuar a la entrega o Rechazar oferta */}
             <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-2 sm:flex-row sm:items-center sm:justify-between">
               {activeOrder.evaluationStatus === 'FULFILLMENT_CONFIRMED' ? (
@@ -1182,7 +1288,9 @@ export default function DeviceCaptureWizard() {
                   >
                     {submittingDecision
                       ? t('Confirmando...', 'Confirming...')
-                      : t('Continuar a la Entrega', 'Continue to Delivery')}
+                      : !hasRealAccount
+                        ? t('Aceptar Cotización y Continuar', 'Accept Quote & Continue')
+                        : t('Continuar a la Entrega', 'Continue to Delivery')}
                     <ArrowRight className="h-4 w-4" />
                   </button>
                 </>
@@ -1210,10 +1318,12 @@ export default function DeviceCaptureWizard() {
             </p>
             <div className="mt-6 flex flex-wrap justify-center gap-3">
               <Link
-                href="/dashboard"
+                href={hasRealAccount ? '/dashboard' : '/'}
                 className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
               >
-                {t('Volver a Mi Portal', 'Back to My Portal')}
+                {hasRealAccount
+                  ? t('Volver a Mi Portal', 'Back to My Portal')
+                  : t('Volver al Inicio', 'Back to Home')}
               </Link>
               <button
                 type="button"
@@ -1228,7 +1338,48 @@ export default function DeviceCaptureWizard() {
         )}
 
       {/* ================= PASO 3: ENVÍO / ENTREGA ================= */}
-      {step === 3 && activeOrder && (() => {
+      {step === 3 && activeOrder && !hasRealAccount && (
+        <div className="rounded-3xl border border-snap-green-border bg-white p-8 text-center shadow-kickoff sm:p-10">
+          <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-snap-green-soft text-snap-green-dark">
+            <ShieldCheck className="h-7 w-7" />
+          </span>
+          <h2 className="mt-4 text-2xl font-black text-slate-950">
+            {t(
+              'Crea tu cuenta para elegir la forma de entrega',
+              'Create your account to choose a delivery method'
+            )}
+          </h2>
+          <p className="mx-auto mt-2 max-w-md text-sm text-slate-600">
+            {t(
+              'Para continuar con la cotización aceptada y coordinar envío UPS, recogida local o entrega en taller, necesitas crear tu cuenta de cliente.',
+              'To proceed with your accepted quote and arrange UPS shipping, local pickup, or workshop drop-off, please create your client account.'
+            )}
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => setStep(2)}
+              className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              {t('Volver a la Cotización', 'Back to Quote')}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPendingAcceptAfterAuth(true);
+                setAccountGateOpen(true);
+              }}
+              className="inline-flex items-center gap-2 rounded-2xl bg-snap-green px-6 py-3 text-sm font-extrabold text-slate-950 transition hover:bg-snap-green-dark hover:text-white"
+            >
+              {t('Crear Cuenta y Continuar', 'Create Account & Continue')}
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {step === 3 && activeOrder && hasRealAccount && (() => {
         const inLocalNegotiation =
           fulfillmentMethod === 'LOCAL_PICKUP' &&
           activeOrder.fulfillmentMethod === 'LOCAL_PICKUP' &&
@@ -1438,6 +1589,42 @@ export default function DeviceCaptureWizard() {
           </Link>
         </div>
       )}
+      {/* Modal obligatorio de Crear Cuenta al aceptar la cotización -> cae directo al Paso 3 (Entrega) */}
+      <AuthModal
+        open={accountGateOpen}
+        defaultTab="register"
+        allowAnonymous={false}
+        badgeOverride={t(
+          'Paso obligatorio · Guardar tu Cotización',
+          'Required step · Save your Quote'
+        )}
+        titleOverride={t(
+          'Crea tu cuenta para continuar',
+          'Create your account to continue'
+        )}
+        subtitleOverride={t(
+          'Al completar tu registro aceptarás esta cotización y pasarás directo a elegir la forma de entrega (UPS, Retiro Local o Taller).',
+          'Once registered, your quote will be accepted and you will go straight to choosing your delivery method (UPS, Local Pickup, or Lab Drop-off).'
+        )}
+        redirectNextPath={
+          activeOrder
+            ? `/diagnose?order=${encodeURIComponent(activeOrder.orderNumber)}&autoAcceptQuote=1`
+            : '/diagnose'
+        }
+        onClose={() => {
+          setAccountGateOpen(false);
+          setPendingAcceptAfterAuth(false);
+        }}
+        onAuthenticated={async (authenticatedUser) => {
+          setAccountGateOpen(false);
+          await refreshUser();
+          if (activeOrder && (pendingAcceptAfterAuth || activeOrder.evaluationStatus === 'EVALUATION_APPROVED')) {
+            await completeApprovedOffer(activeOrder, authenticatedUser);
+          } else if (activeOrder) {
+            setStep(3);
+          }
+        }}
+      />
     </div>
   );
 }

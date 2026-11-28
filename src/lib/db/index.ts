@@ -437,6 +437,12 @@ export interface SnapFixRepository {
     actorId?: string;
     actorName: string;
     actorRole: UserRole;
+    claimOwner?: {
+      userId: string;
+      customerName: string;
+      customerEmail: string;
+      customerPhone?: string;
+    };
   }): Promise<RepairOrder | null>;
 }
 

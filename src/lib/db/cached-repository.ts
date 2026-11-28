@@ -777,6 +777,12 @@ export class CachedRepository implements SnapFixRepository {
     actorId?: string;
     actorName: string;
     actorRole: UserRole;
+    claimOwner?: {
+      userId: string;
+      customerName: string;
+      customerEmail: string;
+      customerPhone?: string;
+    };
   }): Promise<RepairOrder | null> {
     const updated = await this.inner.approveOrRejectQuote(input);
     this.upsertOrderInCache(updated);

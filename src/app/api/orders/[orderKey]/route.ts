@@ -1,6 +1,12 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getCurrentSession } from '@/lib/auth';
+import {
+  GUEST_QUOTE_COOKIE_NAME,
+  getCurrentSession,
+  isStaffRole,
+  readGuestQuotesCookie,
+  signGuestQuotesToken,
+} from '@/lib/auth';
 import { getRepository } from '@/lib/db';
 import { getRequestLocale, st } from '@/lib/i18n-server';
 import { isWarrantyKey, normalizeOrderKey } from '@/lib/order-key';
@@ -96,6 +102,7 @@ export async function PATCH(
     }
 
     const session = await getCurrentSession();
+    const guestCookie = await readGuestQuotesCookie();
     const repo = await getRepository();
     const existing = await repo.findOrderByKey(decodeURIComponent(orderKey));
     if (!existing) {
@@ -105,10 +112,117 @@ export async function PATCH(
       );
     }
 
+    const isGuestOrder = existing.userId.startsWith('guest_');
+    const holdsGuestCookie = Boolean(
+      guestCookie &&
+        (guestCookie.orderNumbers.includes(existing.orderNumber) ||
+          guestCookie.guestId === existing.userId)
+    );
+
+    if (parsed.data.decision === 'APPROVED') {
+      // Al aceptar una cotización es OBLIGATORIO tener una cuenta real (Google, Teléfono o Correo)
+      if (!session || session.authProvider === 'anonymous') {
+        return NextResponse.json(
+          {
+            code: 'ACCOUNT_REQUIRED',
+            error: st(
+              locale,
+              'Debes crear una cuenta o iniciar sesión para aceptar la cotización y elegir la forma de entrega.',
+              'You must create an account or sign in to accept the quote and select a delivery method.'
+            ),
+          },
+          { status: 401 }
+        );
+      }
+
+      const sessionEmail = session.email.trim().toLowerCase();
+      const isExistingOwner =
+        existing.userId === session.userId ||
+        (Boolean(sessionEmail) &&
+          existing.customerEmail.trim().toLowerCase() === sessionEmail);
+
+      // Si la cotización se hizo como invitado (o antes de crear cuenta real), se transfiere al nuevo usuario
+      const canClaimGuest =
+        isGuestOrder && (holdsGuestCookie || !existing.customerEmail.trim());
+      const canClaimAnonymousUpgrade =
+        !isExistingOwner &&
+        !isGuestOrder &&
+        holdsGuestCookie &&
+        existing.userId.startsWith('cli_') &&
+        !existing.customerEmail.trim();
+
+      if (!isStaffRole(session.role) && !isExistingOwner && !canClaimGuest && !canClaimAnonymousUpgrade) {
+        return NextResponse.json(
+          {
+            error: st(
+              locale,
+              'Solo el propietario de esta cotización puede aceptarla.',
+              'Only the owner of this quote can accept it.'
+            ),
+          },
+          { status: 403 }
+        );
+      }
+
+      const shouldTransferOwnership = canClaimGuest || canClaimAnonymousUpgrade;
+      const updated = await repo.approveOrRejectQuote({
+        orderKey: existing.orderNumber,
+        decision: 'APPROVED',
+        actorId: session.userId,
+        actorName: session.name,
+        actorRole: session.role,
+        claimOwner: shouldTransferOwnership
+          ? {
+              userId: session.userId,
+              customerName: session.name,
+              customerEmail: session.email,
+              customerPhone: session.phone,
+            }
+          : undefined,
+      });
+
+      const response = NextResponse.json({ order: updated });
+      if (shouldTransferOwnership && guestCookie) {
+        const remaining = guestCookie.orderNumbers.filter(
+          (n) => n !== existing.orderNumber
+        );
+        if (remaining.length === 0) {
+          response.cookies.delete(GUEST_QUOTE_COOKIE_NAME);
+        } else {
+          const refreshedToken = await signGuestQuotesToken({
+            guestId: guestCookie.guestId,
+            orderNumbers: remaining,
+          });
+          response.cookies.set(GUEST_QUOTE_COOKIE_NAME, refreshedToken, {
+            httpOnly: true,
+            sameSite: 'lax',
+            secure: process.env.NODE_ENV === 'production',
+            path: '/',
+            maxAge: 60 * 60 * 24 * 7,
+          });
+        }
+      }
+      return response;
+    }
+
+    // Rechazar oferta: permitido al propietario con sesión o al visitante que solicitó la cotización
+    if (!session && !holdsGuestCookie && !isGuestOrder) {
+      return NextResponse.json(
+        {
+          error: st(
+            locale,
+            'Debes iniciar sesión para responder a esta oferta.',
+            'You must sign in to respond to this offer.'
+          ),
+        },
+        { status: 401 }
+      );
+    }
+
     const updated = await repo.approveOrRejectQuote({
       orderKey: existing.orderNumber,
       decision: parsed.data.decision,
-      actorId: session?.userId,
+      actorId: session?.userId ?? guestCookie?.guestId,
       actorName: session?.name || existing.customerName,
       actorRole: session?.role || 'CLIENT',
     });

@@ -5,6 +5,13 @@ import type { AuthProviderType, UserProfile, UserRole } from '@/types/snapfix';
 
 export const SESSION_COOKIE_NAME = 'snapfix_session';
 export const PENDING_REG_COOKIE_NAME = 'snapfix_pending_reg';
+export const GUEST_QUOTE_COOKIE_NAME = 'snapfix_guest_quotes';
+
+export interface GuestQuotesPayload {
+  purpose: 'GUEST_QUOTES';
+  guestId: string;
+  orderNumbers: string[];
+}
 
 export function isAutoVerifiedAuthProvider(provider?: string | null): boolean {
   return provider === 'google' || provider === 'phone' || provider === 'anonymous';
@@ -127,6 +134,51 @@ export async function readPendingRegistrationCookie(): Promise<PendingRegistrati
   const raw = cookieStore.get(PENDING_REG_COOKIE_NAME)?.value;
   if (!raw) return null;
   return verifyPendingRegistrationToken(raw);
+}
+
+export async function signGuestQuotesToken(input: {
+  guestId: string;
+  orderNumbers: string[];
+}): Promise<string> {
+  const uniqueOrders = Array.from(new Set(input.orderNumbers.filter(Boolean))).slice(-20);
+  return new SignJWT({
+    purpose: 'GUEST_QUOTES',
+    guestId: input.guestId,
+    orderNumbers: uniqueOrders,
+  })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setIssuedAt()
+    .setExpirationTime('7d')
+    .sign(getJwtSecret());
+}
+
+export async function verifyGuestQuotesToken(
+  token: string
+): Promise<GuestQuotesPayload | null> {
+  try {
+    const { payload } = await jwtVerify(token, getJwtSecret());
+    if (
+      payload.purpose !== 'GUEST_QUOTES' ||
+      typeof payload.guestId !== 'string' ||
+      !Array.isArray(payload.orderNumbers)
+    ) {
+      return null;
+    }
+    return {
+      purpose: 'GUEST_QUOTES',
+      guestId: payload.guestId,
+      orderNumbers: payload.orderNumbers.filter((x): x is string => typeof x === 'string'),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function readGuestQuotesCookie(): Promise<GuestQuotesPayload | null> {
+  const cookieStore = await cookies();
+  const raw = cookieStore.get(GUEST_QUOTE_COOKIE_NAME)?.value;
+  if (!raw) return null;
+  return verifyGuestQuotesToken(raw);
 }
 
 export async function verifySessionToken(token: string): Promise<SessionPayload | null> {

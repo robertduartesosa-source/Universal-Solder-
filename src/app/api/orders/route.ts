@@ -1,10 +1,14 @@
+import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import {
+  GUEST_QUOTE_COOKIE_NAME,
   getCurrentSession,
   isAutoVerifiedAuthProvider,
   isStaffRole,
   isVerifiedMasterSession,
+  readGuestQuotesCookie,
+  signGuestQuotesToken,
 } from '@/lib/auth';
 import { getRepository } from '@/lib/db';
 import { getRequestLocale, st } from '@/lib/i18n-server';
@@ -80,6 +84,7 @@ const createOrderSchema = z.object({
     .enum(['UPS_SHIPPING', 'LOCAL_PICKUP', 'OMAHA_DROPOFF'])
     .optional(),
   pendingEvaluation: z.boolean().optional(),
+  guestQuote: z.boolean().optional(),
   shippingAddress: z
     .object({
       streetAddress: z.string().min(3),
@@ -250,40 +255,6 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const locale = getRequestLocale(request);
   try {
-    const session = await getCurrentSession();
-    if (!session) {
-      return NextResponse.json(
-        {
-          error: st(
-            locale,
-            'Debes iniciar sesión con una cuenta verificada por correo electrónico para crear una orden.',
-            'You must sign in with an email-verified account to create a repair order.'
-          ),
-        },
-        { status: 401 }
-      );
-    }
-
-    const repo = await getRepository();
-    const storedUser = await repo.findUserById(session.userId);
-    if (
-      !storedUser ||
-      storedUser.isActive === false ||
-      (!isAutoVerifiedAuthProvider(storedUser.authProvider) &&
-        storedUser.emailVerified !== true)
-    ) {
-      return NextResponse.json(
-        {
-          error: st(
-            locale,
-            'Tu cuenta requiere verificación de correo electrónico antes de crear órdenes en el sistema.',
-            'Your account must have a verified email address before creating orders.'
-          ),
-        },
-        { status: 403 }
-      );
-    }
-
     const body = await request.json();
     const parsed = createOrderSchema.safeParse(body);
     if (!parsed.success) {
@@ -301,7 +272,44 @@ export async function POST(request: Request) {
       );
     }
 
+    const session = await getCurrentSession();
     const isPendingEval = Boolean(parsed.data.pendingEvaluation);
+    const isGuestQuoteRequest = !session && isPendingEval && Boolean(parsed.data.guestQuote);
+
+    if (!session && !isGuestQuoteRequest) {
+      return NextResponse.json(
+        {
+          error: st(
+            locale,
+            'Debes iniciar sesión con una cuenta verificada para crear una orden.',
+            'You must sign in with a verified account to create a repair order.'
+          ),
+        },
+        { status: 401 }
+      );
+    }
+
+    const repo = await getRepository();
+    const storedUser = session ? await repo.findUserById(session.userId) : null;
+    if (
+      session &&
+      (!storedUser ||
+        storedUser.isActive === false ||
+        (!isAutoVerifiedAuthProvider(storedUser.authProvider) &&
+          storedUser.emailVerified !== true))
+    ) {
+      return NextResponse.json(
+        {
+          error: st(
+            locale,
+            'Tu cuenta requiere verificación antes de crear órdenes en el sistema.',
+            'Your account must be verified before creating orders.'
+          ),
+        },
+        { status: 403 }
+      );
+    }
+
     if (!isPendingEval) {
       const requestedMethod = parsed.data.fulfillmentMethod ?? 'OMAHA_DROPOFF';
       const methodsConfig = await repo.getFulfillmentMethodsConfig();
@@ -341,12 +349,54 @@ export async function POST(request: Request) {
       estimatedDays: st(locale, 'Por confirmar', 'To be confirmed'),
     };
 
+    if (isGuestQuoteRequest) {
+      const existingGuest = await readGuestQuotesCookie();
+      const guestId =
+        existingGuest?.guestId || `guest_${crypto.randomBytes(6).toString('hex')}`;
+      const order = await repo.createOrder({
+        userId: guestId,
+        payload: {
+          customerName:
+            parsed.data.customerName?.trim() ||
+            st(locale, 'Cliente en Cotización', 'Quote Visitor'),
+          customerEmail: parsed.data.customerEmail?.trim().toLowerCase() || '',
+          customerPhone: parsed.data.customerPhone?.trim() || undefined,
+          fulfillmentMethod: parsed.data.fulfillmentMethod ?? 'OMAHA_DROPOFF',
+          shippingAddress: parsed.data.shippingAddress,
+          device: parsed.data.device,
+          diagnostic: resolvedDiagnostic,
+          pendingEvaluation: true,
+        },
+      });
+
+      const guestToken = await signGuestQuotesToken({
+        guestId,
+        orderNumbers: [...(existingGuest?.orderNumbers ?? []), order.orderNumber],
+      });
+      const response = NextResponse.json(
+        { order, isGuestQuote: true },
+        { status: 201 }
+      );
+      response.cookies.set(GUEST_QUOTE_COOKIE_NAME, guestToken, {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: process.env.NODE_ENV === 'production',
+        path: '/',
+        maxAge: 60 * 60 * 24 * 7,
+      });
+      return response;
+    }
+
+    const activeUser = storedUser!;
     const resolvedEmail =
-      parsed.data.customerEmail?.trim().toLowerCase() || storedUser.email?.trim().toLowerCase() || '';
-    let ownerUserId = storedUser.id;
+      parsed.data.customerEmail?.trim().toLowerCase() ||
+      activeUser.email?.trim().toLowerCase() ||
+      '';
+    let ownerUserId = activeUser.id;
     if (
       resolvedEmail &&
-      (resolvedEmail !== (storedUser.email || '').toLowerCase() || isStaffRole(storedUser.role))
+      (resolvedEmail !== (activeUser.email || '').toLowerCase() ||
+        isStaffRole(activeUser.role))
     ) {
       const matchedClient = await repo.findUserByEmailAndRole(resolvedEmail, 'CLIENT');
       if (matchedClient) {
@@ -357,9 +407,9 @@ export async function POST(request: Request) {
     const order = await repo.createOrder({
       userId: ownerUserId,
       payload: {
-        customerName: parsed.data.customerName?.trim() || storedUser.name,
+        customerName: parsed.data.customerName?.trim() || activeUser.name,
         customerEmail: resolvedEmail,
-        customerPhone: parsed.data.customerPhone?.trim() || storedUser.phone,
+        customerPhone: parsed.data.customerPhone?.trim() || activeUser.phone,
         fulfillmentMethod: parsed.data.fulfillmentMethod ?? 'OMAHA_DROPOFF',
         shippingAddress: parsed.data.shippingAddress,
         device: parsed.data.device,
