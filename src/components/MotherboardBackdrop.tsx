@@ -598,6 +598,7 @@ export default function MotherboardBackdrop() {
     let vh = 0;
     let dpr = 1;
     let scale = 1;
+    let speedMult = 1;
     let ox = 0;
     let oy = 0;
     let visMinX = 0;
@@ -618,7 +619,10 @@ export default function MotherboardBackdrop() {
       vw = nextW;
       vh = nextH;
       const isMobile = vw < 768;
+      const isTablet = vw >= 768 && vw < 1024;
       dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.25 : 1.75);
+      // En teléfono conserva la velocidad suave (1x); en PC usa punto medio fluido (~3.15x)
+      speedMult = isMobile ? 1 : isTablet ? 2.1 : 3.15;
 
       canvas.width = Math.round(vw * dpr);
       canvas.height = Math.round(vh * dpr);
@@ -659,7 +663,7 @@ export default function MotherboardBackdrop() {
           continue;
         }
 
-        const head = (timeSec * ray.speed + ray.phase) % ray.cycleLen;
+        const head = (timeSec * ray.speed * speedMult + ray.phase) % ray.cycleLen;
         const startDist = head > ray.tailLen ? head - ray.tailLen : 0;
         const endDist = head < ray.totalLen ? head : ray.totalLen;
         const activeLen = endDist - startDist;
