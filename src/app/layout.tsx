@@ -5,6 +5,7 @@ import { AuthProvider } from '@/components/AuthProvider';
 import { LanguageProvider } from '@/components/LanguageProvider';
 import AppInstallBridge from '@/components/AppInstallBridge';
 import GlobalBarcodeScannerListener from '@/components/GlobalBarcodeScannerListener';
+import MotherboardBackdrop from '@/components/MotherboardBackdrop';
 import Navbar from '@/components/Navbar';
 
 const inter = Inter({
@@ -52,13 +53,14 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="es" translate="no" className={`notranslate ${inter.variable}`}>
-      <body className="min-h-screen bg-white font-sans text-slate-950 selection:bg-snap-green/30">
+      <body className="relative min-h-screen font-sans text-slate-950 selection:bg-snap-green/30">
+        <MotherboardBackdrop />
         <LanguageProvider>
           <AuthProvider>
             <AppInstallBridge />
             <GlobalBarcodeScannerListener />
             <Navbar />
-            <main className="mx-auto max-w-6xl px-4 pb-24 pt-6 sm:px-6 md:pb-16 md:pt-8">
+            <main className="relative z-10 mx-auto max-w-6xl px-4 pb-24 pt-6 sm:px-6 md:pb-16 md:pt-8">
               {children}
             </main>
           </AuthProvider>

@@ -3,17 +3,35 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --pcb-bg-center: #f8fafc;
+    --pcb-bg-edge: #e9eff6;
+    --pcb-trace: #cbd5e1;
+    --pcb-trace-fine: #d8e2ee;
+    --pcb-chip-body: #e2e8f0;
+    --pcb-chip-top: #f8fafc;
+    --pcb-chip-border: #cbd5e1;
+    --pcb-chip-highlight: #ffffff;
+    --pcb-pin: #94a3b8;
+    --pcb-via-ring: #94a3b8;
+    --pcb-via-core: #ffffff;
+    --pcb-shadow: rgba(15, 23, 42, 0.08);
+    --pcb-pulse: #00d64f;
+    --pcb-sheen: #ffffff;
+    --pcb-backdrop-opacity: 0.72;
+  }
+
   html {
     scroll-behavior: smooth;
     scrollbar-gutter: stable;
     overflow-y: scroll;
     color-scheme: light dark;
-    background-color: #ffffff;
+    background-color: #f4f7fb;
     color: #0f172a;
   }
 
   body {
-    background-color: #ffffff;
+    background-color: transparent;
     color: #0f172a;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -32,9 +50,31 @@
    y etiquetas UPS en blanco puro imprimible.
    ============================================================================ */
 @media (prefers-color-scheme: dark) {
-  html,
+  :root {
+    --pcb-bg-center: #0c1322;
+    --pcb-bg-edge: #050810;
+    --pcb-trace: #1e2d45;
+    --pcb-trace-fine: #162135;
+    --pcb-chip-body: #090e18;
+    --pcb-chip-top: #141f33;
+    --pcb-chip-border: #2c3f5e;
+    --pcb-chip-highlight: #64748b;
+    --pcb-pin: #64748b;
+    --pcb-via-ring: #64748b;
+    --pcb-via-core: #e2e8f0;
+    --pcb-shadow: rgba(0, 0, 0, 0.58);
+    --pcb-pulse: #00d64f;
+    --pcb-sheen: #94a3b8;
+    --pcb-backdrop-opacity: 0.94;
+  }
+
+  html {
+    background-color: #070b12 !important;
+    color: #f8fafc;
+  }
+
   body {
-    background-color: #090d16 !important;
+    background-color: transparent !important;
     color: #f8fafc;
   }
 
@@ -77,9 +117,9 @@
     --tw-gradient-to: rgba(0, 214, 79, 0.1) var(--tw-gradient-to-position) !important;
   }
 
-  /* Superficies */
+  /* Superficies con transparencia sutil para dejar respirar la placa madre detrás sin perder legibilidad */
   .bg-white {
-    background-color: #111827 !important;
+    background-color: rgba(17, 24, 39, 0.89) !important;
   }
 
   .bg-white\/90 {
@@ -1071,6 +1111,170 @@
   transform-box: fill-box;
   transform-origin: left center;
   animation: snap-queue-bar 2.6s ease-in-out infinite;
+}
+
+/* ============================================================================
+   CAPA DE FONDO ANIMADA DE PLACA MADRE PCB (CLARO Y OSCURO)
+   ============================================================================ */
+.pcb-backdrop-layer {
+  opacity: var(--pcb-backdrop-opacity);
+}
+
+.pcb-vignette {
+  background: radial-gradient(
+    ellipse at center,
+    transparent 36%,
+    rgba(248, 250, 252, 0.42) 100%
+  );
+}
+
+@media (prefers-color-scheme: dark) {
+  .pcb-vignette {
+    background: radial-gradient(
+      ellipse at center,
+      transparent 34%,
+      rgba(5, 8, 16, 0.62) 100%
+    );
+  }
+}
+
+@keyframes pcb-signal-flow {
+  0% {
+    stroke-dashoffset: 620;
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.95;
+  }
+  82% {
+    opacity: 0.9;
+  }
+  100% {
+    stroke-dashoffset: -620;
+    opacity: 0;
+  }
+}
+
+@keyframes pcb-signal-flow-long {
+  0% {
+    stroke-dashoffset: 1180;
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.92;
+  }
+  85% {
+    opacity: 0.85;
+  }
+  100% {
+    stroke-dashoffset: -1180;
+    opacity: 0;
+  }
+}
+
+@keyframes pcb-core-breathe {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+
+@keyframes pcb-via-glow {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes pcb-sheen-sweep {
+  0% {
+    transform: translateX(-200px) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(2550px) skewX(-18deg);
+  }
+}
+
+.pcb-pulse {
+  stroke-dasharray: 56 564;
+  animation: pcb-signal-flow 5.4s linear infinite;
+}
+
+.pcb-pulse-fast {
+  stroke-dasharray: 42 578;
+  animation-duration: 4.1s;
+}
+
+.pcb-pulse-med {
+  stroke-dasharray: 64 556;
+  animation-duration: 5.8s;
+}
+
+.pcb-pulse-slow {
+  stroke-dasharray: 72 548;
+  animation-duration: 7.4s;
+}
+
+.pcb-pulse-long {
+  stroke-dasharray: 96 1084;
+  animation: pcb-signal-flow-long 8.6s linear infinite;
+}
+
+.pcb-pulse-xl {
+  stroke-dasharray: 110 1070;
+  animation: pcb-signal-flow-long 10.2s linear infinite;
+}
+
+.pcb-delay-1 {
+  animation-delay: -1.3s;
+}
+
+.pcb-delay-2 {
+  animation-delay: -2.7s;
+}
+
+.pcb-delay-3 {
+  animation-delay: -4.1s;
+}
+
+.pcb-delay-4 {
+  animation-delay: -5.6s;
+}
+
+.pcb-delay-5 {
+  animation-delay: -7.2s;
+}
+
+.pcb-core-breathe {
+  animation: pcb-core-breathe 4.4s ease-in-out infinite;
+}
+
+.pcb-via-pulse {
+  animation: pcb-via-glow 3.2s ease-in-out infinite;
+}
+
+.pcb-sheen {
+  animation: pcb-sheen-sweep 16s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pcb-pulse,
+  .pcb-pulse-long,
+  .pcb-pulse-xl,
+  .pcb-core-breathe,
+  .pcb-via-pulse,
+  .pcb-sheen {
+    animation: none !important;
+  }
+  .pcb-sheen {
+    opacity: 0;
+  }
 }
 
 /* Impresión limpia de etiqueta UPS 4" x 6" */
