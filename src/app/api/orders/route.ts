@@ -166,9 +166,15 @@ export async function GET(request: Request) {
         );
       }
 
-      // Admin Máster verificado (o ADMIN) ve todas las órdenes activas (nunca las archivadas).
-      // Cada Técnico ve órdenes activas DISPONIBLES + ÚNICAMENTE las suyas (nunca las archivadas).
-      if (isVerifiedMasterSession(session) || session.role === 'ADMIN') {
+      // Tanto el Admin Máster (o ADMIN) como los Técnicos ven TODAS las órdenes activas
+      // sin finalizar del taller en el listado general (nunca las archivadas/finalizadas).
+      // Cada técnico solo puede modificar las que tiene asignadas; las de otros técnicos
+      // se abren en modo consulta (solo lectura + comentarios extras al historial).
+      if (
+        isVerifiedMasterSession(session) ||
+        session.role === 'ADMIN' ||
+        session.role === 'TECHNICIAN'
+      ) {
         let orders = await repo.listOrders({
           stage,
           search,
@@ -184,27 +190,7 @@ export async function GET(request: Request) {
             archivedMode: 'EXCLUDE_ARCHIVED',
           });
         }
-        return respondWithOrders(orders, summaryMode, sinceSig);
-      }
-
-      if (session.role === 'TECHNICIAN') {
-        let orders = await repo.listOrders({
-          visibleToTechnicianId: session.userId,
-          stage,
-          search,
-          archivedMode: 'EXCLUDE_ARCHIVED',
-        });
-        const spawned = await syncDueRecurringMaintenanceOrders(repo, {
-          preloadedOrders: orders,
-        });
-        if (spawned.length > 0) {
-          orders = await repo.listOrders({
-            visibleToTechnicianId: session.userId,
-            stage,
-            search,
-            archivedMode: 'EXCLUDE_ARCHIVED',
-          });
-        }
+        orders = orders.filter((o) => !o.deliveryConfirmation?.confirmed);
         return respondWithOrders(orders, summaryMode, sinceSig);
       }
 
@@ -226,12 +212,13 @@ export async function GET(request: Request) {
     let orders = await repo.listOrders({
       userId: isStaff ? undefined : session.userId,
       customerEmail: isStaff ? undefined : session.email,
-      visibleToTechnicianId:
-        session.role === 'TECHNICIAN' ? session.userId : undefined,
       stage,
       search,
       archivedMode: isStaff ? 'EXCLUDE_ARCHIVED' : 'INCLUDE_ALL',
     });
+    if (isStaff) {
+      orders = orders.filter((o) => !o.deliveryConfirmation?.confirmed);
+    }
     const spawned = await syncDueRecurringMaintenanceOrders(repo, {
       userId: isStaff ? undefined : session.userId,
       preloadedOrders: orders,

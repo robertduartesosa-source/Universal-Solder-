@@ -223,7 +223,13 @@ function AdminWorkshopContent() {
 
   const filteredOrders = orders.filter((o) => {
     if (claimFilter === 'AVAILABLE' && o.assignedTechnicianId) return false;
-    if (claimFilter === 'CLAIMED' && !o.assignedTechnicianId) return false;
+    if (claimFilter === 'CLAIMED') {
+      if (isTech) {
+        if (o.assignedTechnicianId !== user?.id) return false;
+      } else if (!o.assignedTechnicianId) {
+        return false;
+      }
+    }
     if (stageFilter !== 'ALL' && o.currentStage !== stageFilter) return false;
     return true;
   });
@@ -285,23 +291,17 @@ function AdminWorkshopContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeOrder?.orderNumber]);
 
-  const applyUpdatedOrder = useCallback(
-    (updated: RepairOrder) => {
-      lastVersionSigRef.current = null;
-      setSelectedOrder(updated);
-      const belongsToOtherTech = Boolean(
-        isTech && updated.assignedTechnicianId && updated.assignedTechnicianId !== user?.id
-      );
-      if (updated.archived || belongsToOtherTech) return;
-      setOrders((prev) => {
-        const exists = prev.some((o) => o.orderNumber === updated.orderNumber);
-        return exists
-          ? prev.map((o) => (o.orderNumber === updated.orderNumber ? updated : o))
-          : [updated, ...prev];
-      });
-    },
-    [isTech, user?.id]
-  );
+  const applyUpdatedOrder = useCallback((updated: RepairOrder) => {
+    lastVersionSigRef.current = null;
+    setSelectedOrder(updated);
+    if (updated.archived || updated.deliveryConfirmation?.confirmed) return;
+    setOrders((prev) => {
+      const exists = prev.some((o) => o.orderNumber === updated.orderNumber);
+      return exists
+        ? prev.map((o) => (o.orderNumber === updated.orderNumber ? updated : o))
+        : [updated, ...prev];
+    });
+  }, []);
 
   const removeOrderFromQueue = useCallback((orderNumber: string) => {
     lastVersionSigRef.current = null;
@@ -333,8 +333,8 @@ function AdminWorkshopContent() {
             res.order.assignedTechnicianId &&
             res.order.assignedTechnicianId !== user?.id
         );
-        if (res.order.archived || isOtherTechOrder) {
-          // Mantiene la cola propia limpia y abre la orden completa en consulta / solo lectura
+        if (res.order.archived || res.order.deliveryConfirmation?.confirmed) {
+          // Mantiene las órdenes archivadas/finalizadas fuera de la cola activa, mostrando toda su información al consultarlas
           setSelectedOrder(res.order);
         } else {
           setClaimFilter('ALL');
@@ -419,7 +419,10 @@ function AdminWorkshopContent() {
           custom.detail.order.assignedTechnicianId &&
           custom.detail.order.assignedTechnicianId !== user?.id
       );
-      if (custom.detail.order.archived || isOtherTechOrder) {
+      if (
+        custom.detail.order.archived ||
+        custom.detail.order.deliveryConfirmation?.confirmed
+      ) {
         setSelectedOrder(custom.detail.order);
       } else {
         setClaimFilter('ALL');
@@ -666,7 +669,9 @@ function AdminWorkshopContent() {
   }
 
   const availableOrdersCount = orders.filter((o) => !o.assignedTechnicianId).length;
-  const claimedOrdersCount = orders.filter((o) => Boolean(o.assignedTechnicianId)).length;
+  const claimedOrdersCount = isTech
+    ? orders.filter((o) => o.assignedTechnicianId === user?.id).length
+    : orders.filter((o) => Boolean(o.assignedTechnicianId)).length;
 
   const activeStageProgress = activeOrder
     ? getStageProgress(activeOrder.currentStage, activeOrder.fulfillmentMethod)
@@ -771,7 +776,7 @@ function AdminWorkshopContent() {
           <span className="inline-flex items-center gap-1.5 rounded-full bg-snap-green-soft px-3 py-1 text-xs font-bold text-snap-green-dark">
             <Wrench className="h-3.5 w-3.5" />
             {isTech
-              ? t('Portal Técnico · Disponibles y Mis Órdenes', 'Tech Portal · Available & My Orders')
+              ? t('Portal Técnico · Todas las Órdenes Activas del Taller', 'Tech Portal · All Active Workshop Orders')
               : t('UniversSolder Lab Omaha · Consola de Taller', 'UniversSolder Lab Omaha · Workshop Console')}
           </span>
           <h1 className="mt-2 text-3xl font-black tracking-tight text-slate-950">
@@ -903,7 +908,7 @@ function AdminWorkshopContent() {
               }`}
             >
               <UserCheck className="h-3.5 w-3.5" />
-              {t('Reclamadas', 'Claimed')} ({claimedOrdersCount})
+              {isTech ? t('Mis Reclamadas', 'My Claimed') : t('Reclamadas', 'Claimed')} ({claimedOrdersCount})
             </button>
           </div>
 
@@ -1012,12 +1017,25 @@ function AdminWorkshopContent() {
                             </span>
                           )}
                           {claimed ? (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-snap-green-soft px-2.5 py-0.5 text-[10px] font-extrabold text-snap-green-deep">
-                              <UserCheck className="h-3 w-3" />
-                              {item.assignedTechnicianId === user?.id
-                                ? t('Reclamada · Tuya', 'Claimed · Yours')
-                                : `${t('Reclamada:', 'Claimed:')} ${item.assignedTechnicianName}`}
-                            </span>
+                            <>
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
+                                  isTech && item.assignedTechnicianId !== user?.id
+                                    ? 'bg-sky-50 text-sky-900 ring-1 ring-sky-200'
+                                    : 'bg-snap-green-soft text-snap-green-deep'
+                                }`}
+                              >
+                                <UserCheck className="h-3 w-3" />
+                                {item.assignedTechnicianId === user?.id
+                                  ? t('Reclamada · Tuya', 'Claimed · Yours')
+                                  : `${t('Reclamada:', 'Claimed:')} ${item.assignedTechnicianName}`}
+                              </span>
+                              {isTech && item.assignedTechnicianId !== user?.id && (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-slate-900 px-2 py-0.5 text-[10px] font-bold text-white">
+                                  {t('Solo consulta', 'Read-only')}
+                                </span>
+                              )}
+                            </>
                           ) : (
                             <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-800">
                               <Clock className="h-3 w-3" />
@@ -1053,49 +1071,51 @@ function AdminWorkshopContent() {
                           </span>
                         </div>
 
-                        {/* Acciones rápidas en cada orden de la cola */}
-                        <div
-                          onClick={(e) => e.stopPropagation()}
-                          onKeyDown={(e) => e.stopPropagation()}
-                          className="flex flex-wrap items-center gap-1"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => setPinModal({ order: item, mode: 'edit' })}
-                            title={t(
-                              'Modificar orden (requiere PIN Admin Máster)',
-                              'Edit order (requires Master Admin PIN)'
-                            )}
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold text-slate-700 transition hover:border-snap-green hover:text-snap-green-dark"
+                        {/* Acciones rápidas en cada orden de la cola (ocultas en órdenes de otros técnicos) */}
+                        {!(isTech && item.assignedTechnicianId && item.assignedTechnicianId !== user?.id) && (
+                          <div
+                            onClick={(e) => e.stopPropagation()}
+                            onKeyDown={(e) => e.stopPropagation()}
+                            className="flex flex-wrap items-center gap-1"
                           >
-                            <Pencil className="h-3 w-3" />
-                            {t('Modificar', 'Edit')}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setPinModal({ order: item, mode: 'archive' })}
-                            title={t(
-                              'Archivar orden (requiere PIN Admin Máster)',
-                              'Archive order (requires Master Admin PIN)'
-                            )}
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold text-slate-700 transition hover:border-slate-900"
-                          >
-                            <Archive className="h-3 w-3" />
-                            {t('Archivar', 'Archive')}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setPinModal({ order: item, mode: 'delete' })}
-                            title={t(
-                              'Eliminar orden (requiere PIN Admin Máster)',
-                              'Delete order (requires Master Admin PIN)'
-                            )}
-                            className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2 py-1 text-[10px] font-bold text-red-700 transition hover:bg-red-600 hover:text-white"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                            {t('Eliminar', 'Delete')}
-                          </button>
-                        </div>
+                            <button
+                              type="button"
+                              onClick={() => setPinModal({ order: item, mode: 'edit' })}
+                              title={t(
+                                'Modificar orden (requiere PIN Admin Máster)',
+                                'Edit order (requires Master Admin PIN)'
+                              )}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold text-slate-700 transition hover:border-snap-green hover:text-snap-green-dark"
+                            >
+                              <Pencil className="h-3 w-3" />
+                              {t('Modificar', 'Edit')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setPinModal({ order: item, mode: 'archive' })}
+                              title={t(
+                                'Archivar orden (requiere PIN Admin Máster)',
+                                'Archive order (requires Master Admin PIN)'
+                              )}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold text-slate-700 transition hover:border-slate-900"
+                            >
+                              <Archive className="h-3 w-3" />
+                              {t('Archivar', 'Archive')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setPinModal({ order: item, mode: 'delete' })}
+                              title={t(
+                                'Eliminar orden (requiere PIN Admin Máster)',
+                                'Delete order (requires Master Admin PIN)'
+                              )}
+                              className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2 py-1 text-[10px] font-bold text-red-700 transition hover:bg-red-600 hover:text-white"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                              {t('Eliminar', 'Delete')}
+                            </button>
+                          </div>
+                        )}
                       </div>
 
                       {!claimed && (
