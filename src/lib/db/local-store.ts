@@ -548,6 +548,7 @@ export class LocalJsonRepository implements SnapFixRepository {
     const order: RepairOrder = {
       orderNumber,
       barcodeId,
+      quoteOrigin: input.payload.quoteOrigin,
       userId: input.userId,
       customerName: input.payload.customerName.trim(),
       customerEmail: input.payload.customerEmail.trim().toLowerCase(),

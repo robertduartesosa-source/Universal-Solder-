@@ -32,16 +32,27 @@ import BarcodeDisplay from '@/components/BarcodeDisplay';
 import DataMatrixDisplay from '@/components/DataMatrixDisplay';
 import DeliveryPaymentTechnicianControl from '@/components/DeliveryPaymentTechnicianControl';
 import FinalRepairSummaryControl from '@/components/FinalRepairSummaryControl';
-import FulfillmentMethodsAdminControl from '@/components/FulfillmentMethodsAdminControl';
 import LocalPickupTechnicianControl from '@/components/LocalPickupTechnicianControl';
 import MaintenanceAlertControl from '@/components/MaintenanceAlertControl';
 import OrderConsultationOverview from '@/components/OrderConsultationOverview';
 import OrderHistoryAndCommentsPanel from '@/components/OrderHistoryAndCommentsPanel';
 import OrderPinActionModal from '@/components/OrderPinActionModal';
 import OrderReceiptAndWarranty from '@/components/OrderReceiptAndWarranty';
+import PendingQuotesSection from '@/components/PendingQuotesSection';
 import RepairPhotosTechnicianControl from '@/components/RepairPhotosTechnicianControl';
 import TechnicianDiagnosticBuilder from '@/components/TechnicianDiagnosticBuilder';
 import WarrantyScanBanner from '@/components/WarrantyScanBanner';
+import {
+  getBrowserNotificationPermission,
+  getStoredQuoteAlertsEnabled,
+  isPendingQuoteOrder,
+  playNewQuoteChime,
+  requestBrowserNotificationPermission,
+  setStoredQuoteAlertsEnabled,
+  showNewQuoteBrowserNotification,
+  showNotificationsActivatedTest,
+  type BrowserNotificationState,
+} from '@/lib/quote-notifications';
 import {
   SCAN_ORDER_FOUND_EVENT,
   emitScanErrorStrip,
@@ -96,6 +107,56 @@ function AdminWorkshopContent() {
   const autoScanTimerRef = useRef<number | null>(null);
   const lastScannedAtRef = useRef<number>(0);
   const lastVersionSigRef = useRef<string | null>(null);
+  const workspacePanelRef = useRef<HTMLDivElement | null>(null);
+  const knownQuoteNumbersRef = useRef<Set<string> | null>(null);
+
+  const [notificationPermission, setNotificationPermission] =
+    useState<BrowserNotificationState>('default');
+  const [alertsEnabled, setAlertsEnabled] = useState(true);
+  const [recentIncomingQuotes, setRecentIncomingQuotes] = useState<RepairOrder[]>([]);
+  const [claimingQuoteOrderNum, setClaimingQuoteOrderNum] = useState<string | null>(null);
+
+  useEffect(() => {
+    setNotificationPermission(getBrowserNotificationPermission());
+    setAlertsEnabled(getStoredQuoteAlertsEnabled());
+  }, []);
+
+  const focusOrderInWorkspace = useCallback((order: RepairOrder) => {
+    setSelectedOrder(order);
+    setWarrantyHighlighted(false);
+    setShowReceiptAndWarranty(false);
+    setFeedback(null);
+    setTimeout(() => {
+      workspacePanelRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+      });
+    }, 40);
+  }, []);
+
+  const handleEnableBrowserNotifications = useCallback(async () => {
+    const nextPerm = await requestBrowserNotificationPermission();
+    setNotificationPermission(nextPerm);
+    if (nextPerm === 'granted') {
+      setAlertsEnabled(true);
+      setStoredQuoteAlertsEnabled(true);
+      playNewQuoteChime();
+      showNotificationsActivatedTest(locale);
+    }
+  }, [locale]);
+
+  const handleToggleAlertsEnabled = useCallback(() => {
+    setAlertsEnabled((prev) => {
+      const next = !prev;
+      setStoredQuoteAlertsEnabled(next);
+      return next;
+    });
+  }, []);
+
+  const handleTestBrowserNotification = useCallback(() => {
+    playNewQuoteChime();
+    showNotificationsActivatedTest(locale);
+  }, [locale]);
   const [scanInput, setScanInput] = useState('');
   const [claimFilter, setClaimFilter] = useState<'ALL' | 'AVAILABLE' | 'CLAIMED'>('ALL');
   const [stageFilter, setStageFilter] = useState<OrderStage | 'ALL'>('ALL');
@@ -154,15 +215,23 @@ function AdminWorkshopContent() {
         }
         return base;
       });
+      // Registra las cotizaciones ya existentes al cargar la página para notificar solo las NUEVAS que entren
+      if (knownQuoteNumbersRef.current === null) {
+        knownQuoteNumbersRef.current = new Set(
+          ordersRes.orders.filter(isPendingQuoteOrder).map((o) => o.orderNumber)
+        );
+      }
+
       if (isMaster) {
         setTechnicians(techRes.technicians);
       }
+      const initialWorkshopOrders = ordersRes.orders.filter((o) => !isPendingQuoteOrder(o));
       setSelectedOrder((prev) => {
-        if (!prev) return ordersRes.orders[0] ?? null;
+        if (!prev) return initialWorkshopOrders[0] ?? ordersRes.orders[0] ?? null;
         const match = ordersRes.orders.find((o) => o.orderNumber === prev.orderNumber);
         if (match) return match;
         if (isWarrantyParam) return prev;
-        return ordersRes.orders[0] ?? null;
+        return initialWorkshopOrders[0] ?? ordersRes.orders[0] ?? null;
       });
     } catch (err) {
       setFeedback({
@@ -192,9 +261,44 @@ function AdminWorkshopContent() {
       if (ordersRes.unchanged || !ordersRes.orders) return;
       lastVersionSigRef.current = ordersRes.versionSig ?? null;
       const nextOrders = ordersRes.orders;
+
+      // Detecta nuevas cotizaciones online entrantes y dispara notificación del navegador + aviso en vivo
+      const nextPendingQuotes = nextOrders.filter(isPendingQuoteOrder);
+      if (knownQuoteNumbersRef.current === null) {
+        knownQuoteNumbersRef.current = new Set(nextPendingQuotes.map((o) => o.orderNumber));
+      } else {
+        const newlyArrived = nextPendingQuotes.filter(
+          (o) =>
+            o.evaluationStatus === 'PENDING_EVALUATION' &&
+            !knownQuoteNumbersRef.current!.has(o.orderNumber)
+        );
+        for (const q of nextPendingQuotes) {
+          knownQuoteNumbersRef.current.add(q.orderNumber);
+        }
+        if (newlyArrived.length > 0) {
+          setRecentIncomingQuotes((prev) => {
+            const existingNums = new Set(prev.map((x) => x.orderNumber));
+            const uniqueNew = newlyArrived.filter((x) => !existingNums.has(x.orderNumber));
+            return [...uniqueNew, ...prev].slice(0, 5);
+          });
+          if (alertsEnabled) {
+            playNewQuoteChime();
+            for (const q of newlyArrived) {
+              showNewQuoteBrowserNotification(q, locale, () => {
+                setRecentIncomingQuotes((prev) =>
+                  prev.filter((item) => item.orderNumber !== q.orderNumber)
+                );
+                focusOrderInWorkspace(q);
+              });
+            }
+          }
+        }
+      }
+
       setOrders(nextOrders);
+      const nextWorkshopOrders = nextOrders.filter((o) => !isPendingQuoteOrder(o));
       setSelectedOrder((prev) => {
-        if (!prev) return nextOrders[0] ?? null;
+        if (!prev) return nextWorkshopOrders[0] ?? nextOrders[0] ?? null;
         const match = nextOrders.find((o) => o.orderNumber === prev.orderNumber);
         if (match) {
           return match.updatedAt === prev.updatedAt ? prev : match;
@@ -202,12 +306,14 @@ function AdminWorkshopContent() {
         const isOtherTechConsult = Boolean(
           isTech && prev.assignedTechnicianId && prev.assignedTechnicianId !== user?.id
         );
-        return prev.archived || isOtherTechConsult ? prev : (nextOrders[0] ?? null);
+        return prev.archived || isOtherTechConsult
+          ? prev
+          : (nextWorkshopOrders[0] ?? nextOrders[0] ?? null);
       });
     } catch {
       // ignora fallos transitorios en refresco silencioso
     }
-  }, [isStaff, isTech, user?.id]);
+  }, [alertsEnabled, focusOrderInWorkspace, isStaff, isTech, locale, user?.id]);
 
   useEffect(() => {
     void fetchOrders();
@@ -221,7 +327,10 @@ function AdminWorkshopContent() {
     });
   }, [isStaff, silentRefreshOrders]);
 
-  const filteredOrders = orders.filter((o) => {
+  const pendingQuoteOrders = orders.filter(isPendingQuoteOrder);
+  const workshopOrders = orders.filter((o) => !isPendingQuoteOrder(o));
+
+  const filteredOrders = workshopOrders.filter((o) => {
     if (claimFilter === 'AVAILABLE' && o.assignedTechnicianId) return false;
     if (claimFilter === 'CLAIMED') {
       if (isTech) {
@@ -239,14 +348,18 @@ function AdminWorkshopContent() {
       selectedOrder?.assignedTechnicianId &&
       selectedOrder.assignedTechnicianId !== user?.id
   );
+  const isSelectedPendingQuote = Boolean(
+    selectedOrder && isPendingQuoteOrder(selectedOrder)
+  );
 
   const activeOrder =
     selectedOrder &&
     (selectedOrder.archived ||
       isSelectedOtherTech ||
+      isSelectedPendingQuote ||
       filteredOrders.some((o) => o.orderNumber === selectedOrder.orderNumber))
       ? selectedOrder
-      : filteredOrders[0] ?? null;
+      : filteredOrders[0] ?? pendingQuoteOrders[0] ?? null;
 
   const isConsultationOnly = Boolean(
     isTech &&
@@ -668,10 +781,10 @@ function AdminWorkshopContent() {
     );
   }
 
-  const availableOrdersCount = orders.filter((o) => !o.assignedTechnicianId).length;
+  const availableOrdersCount = workshopOrders.filter((o) => !o.assignedTechnicianId).length;
   const claimedOrdersCount = isTech
-    ? orders.filter((o) => o.assignedTechnicianId === user?.id).length
-    : orders.filter((o) => Boolean(o.assignedTechnicianId)).length;
+    ? workshopOrders.filter((o) => o.assignedTechnicianId === user?.id).length
+    : workshopOrders.filter((o) => Boolean(o.assignedTechnicianId)).length;
 
   const activeStageProgress = activeOrder
     ? getStageProgress(activeOrder.currentStage, activeOrder.fulfillmentMethod)
@@ -710,7 +823,7 @@ function AdminWorkshopContent() {
   const isSelectedClaimed = Boolean(activeOrder?.assignedTechnicianId);
   const canTechEditSelected = !isTech || activeOrder?.assignedTechnicianId === user?.id;
 
-  const readyOrShippedCount = orders.filter(
+  const readyOrShippedCount = workshopOrders.filter(
     (o) => o.currentStage === 'READY_OR_SHIPPED'
   ).length;
 
@@ -724,7 +837,7 @@ function AdminWorkshopContent() {
     {
       key: 'ALL',
       label: t('Total Órdenes', 'Total Orders'),
-      value: orders.length,
+      value: workshopOrders.length,
       active: claimFilter === 'ALL' && stageFilter === 'ALL',
       onClick: () => {
         setClaimFilter('ALL');
@@ -809,9 +922,43 @@ function AdminWorkshopContent() {
         ))}
       </div>
 
-      {(isMaster || user?.role === 'ADMIN') && (
-        <FulfillmentMethodsAdminControl compact />
-      )}
+      {/* Sección grande de Cotizaciones Pendientes (atajo online de inicio) con notificaciones del navegador */}
+      <PendingQuotesSection
+        quotes={pendingQuoteOrders}
+        loading={loadingOrders}
+        selectedOrderNumber={activeOrder?.orderNumber}
+        isTech={isTech}
+        currentUserId={user?.id}
+        claimingOrderNumber={claimingQuoteOrderNum}
+        notificationPermission={notificationPermission}
+        alertsEnabled={alertsEnabled}
+        recentIncomingQuotes={recentIncomingQuotes}
+        onEnableNotifications={() => void handleEnableBrowserNotifications()}
+        onToggleAlertsEnabled={handleToggleAlertsEnabled}
+        onTestNotification={handleTestBrowserNotification}
+        onDismissIncoming={(orderNum) =>
+          setRecentIncomingQuotes((prev) =>
+            prev.filter((item) => item.orderNumber !== orderNum)
+          )
+        }
+        onSelectQuote={(quoteOrder) => focusOrderInWorkspace(quoteOrder)}
+        onClaimAndOpenQuote={(quoteOrder) => {
+          void (async () => {
+            setClaimingQuoteOrderNum(quoteOrder.orderNumber);
+            try {
+              await handleClaimOrder(quoteOrder);
+              setTimeout(() => {
+                workspacePanelRef.current?.scrollIntoView({
+                  behavior: 'smooth',
+                  block: 'start',
+                });
+              }, 60);
+            } finally {
+              setClaimingQuoteOrderNum(null);
+            }
+          })();
+        }}
+      />
 
       <div className="rounded-3xl border-2 border-snap-green bg-snap-green-soft/50 p-4 sm:p-5">
         <form
@@ -884,7 +1031,7 @@ function AdminWorkshopContent() {
                   : 'border border-slate-200 bg-white text-slate-700 hover:border-slate-400'
               }`}
             >
-              {t('Todas', 'All')} ({orders.length})
+              {t('Todas', 'All')} ({workshopOrders.length})
             </button>
             <button
               type="button"
@@ -914,7 +1061,7 @@ function AdminWorkshopContent() {
 
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-extrabold uppercase tracking-wider text-slate-400">
-              {t('Cola del Taller', 'Workshop Queue')} ({filteredOrders.length})
+              {t('Cola del Taller · Órdenes Recibidas', 'Workshop Queue · Received Orders')} ({filteredOrders.length})
             </p>
             <select
               value={stageFilter}
@@ -1145,7 +1292,7 @@ function AdminWorkshopContent() {
           </div>
         </div>
 
-        <div className="lg:col-span-7">
+        <div ref={workspacePanelRef} id="workshop-order-workspace" className="lg:col-span-7">
           {!activeOrder ? (
             <div className="rounded-3xl border border-dashed border-slate-300 bg-slate-50 p-12 text-center text-sm text-slate-500">
               {t(
@@ -1272,8 +1419,9 @@ function AdminWorkshopContent() {
                     {activeOrder.device.brand} {activeOrder.device.model}
                   </h2>
                   <p className="text-xs text-slate-500">
-                    {t('Cliente:', 'Client:')} {activeOrder.customerName} (
-                    {activeOrder.customerEmail})
+                    {t('Cliente:', 'Client:')} {activeOrder.customerName}
+                    {activeOrder.customerEmail ? ` (${activeOrder.customerEmail})` : ''}
+                    {activeOrder.customerPhone ? ` · ${activeOrder.customerPhone}` : ''}
                   </p>
                 </div>
 

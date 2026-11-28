@@ -85,6 +85,7 @@ const createOrderSchema = z.object({
     .optional(),
   pendingEvaluation: z.boolean().optional(),
   guestQuote: z.boolean().optional(),
+  quoteOrigin: z.enum(['HOMEPAGE_SHORTCUT', 'PORTAL']).optional(),
   shippingAddress: z
     .object({
       streetAddress: z.string().min(3),
@@ -366,6 +367,7 @@ export async function POST(request: Request) {
           device: parsed.data.device,
           diagnostic: resolvedDiagnostic,
           pendingEvaluation: true,
+          quoteOrigin: parsed.data.quoteOrigin ?? 'HOMEPAGE_SHORTCUT',
         },
       });
 
@@ -415,6 +417,7 @@ export async function POST(request: Request) {
         device: parsed.data.device,
         diagnostic: resolvedDiagnostic,
         pendingEvaluation: isPendingEval,
+        quoteOrigin: parsed.data.quoteOrigin ?? (isPendingEval ? 'PORTAL' : undefined),
       },
     });
 

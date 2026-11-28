@@ -1006,6 +1006,7 @@ export class FirestoreRepository implements SnapFixRepository {
     const order: RepairOrder = stripUndefined({
       orderNumber,
       barcodeId,
+      quoteOrigin: input.payload.quoteOrigin,
       userId: input.userId,
       customerName: input.payload.customerName.trim(),
       customerEmail: input.payload.customerEmail.trim().toLowerCase(),

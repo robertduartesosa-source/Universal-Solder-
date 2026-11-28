@@ -355,6 +355,7 @@ export interface RepairOrder {
   orderNumber: string;
   barcodeId: string;
   orderKind?: 'REPAIR' | 'RECURRING_MAINTENANCE';
+  quoteOrigin?: 'HOMEPAGE_SHORTCUT' | 'PORTAL';
   parentOrderNumber?: string;
   maintenanceAppointmentId?: string;
   userId: string;
@@ -408,4 +409,5 @@ export interface CreateOrderPayload {
   device: DeviceInfo;
   diagnostic: DiagnosticResult;
   pendingEvaluation?: boolean;
+  quoteOrigin?: 'HOMEPAGE_SHORTCUT' | 'PORTAL';
 }

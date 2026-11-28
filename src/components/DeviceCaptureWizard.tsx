@@ -464,6 +464,7 @@ export default function DeviceCaptureWizard() {
         body: JSON.stringify({
           pendingEvaluation: true,
           guestQuote: !user,
+          quoteOrigin: quoteMode || !user ? 'HOMEPAGE_SHORTCUT' : 'PORTAL',
           customerName: customerName || user?.name || undefined,
           customerEmail: (customerEmail || user?.email || '').trim() || undefined,
           customerPhone: customerPhone || user?.phone || undefined,
