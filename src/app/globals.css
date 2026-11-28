@@ -39,9 +39,40 @@
   }
 }
 
-/* Tarjeta destacada de Cotización Directa (adaptada a modo claro y oscuro) */
+/* Tarjeta destacada de Cotización Directa (adaptada a modo claro y oscuro, 100% opaca) */
 .quote-hero-card {
   background: linear-gradient(135deg, #ecfdf3 0%, #ffffff 55%, #dcfce7 100%);
+}
+
+/* Mantener todos los cuadros 100% opacos (sin transparencias sobre el fondo PCB) en modo claro */
+.bg-slate-50\/70 {
+  background-color: #f8fafc !important;
+}
+
+.bg-snap-green-soft\/35,
+.bg-snap-green-soft\/40,
+.bg-snap-green-soft\/45 {
+  background-color: #f2fcf6 !important;
+}
+
+.bg-snap-green-soft\/50,
+.bg-snap-green-soft\/60,
+.bg-snap-green-soft\/70 {
+  background-color: #eefbf3 !important;
+}
+
+.hover\:bg-snap-green-soft\/40:hover {
+  background-color: #effcf4 !important;
+}
+
+.bg-amber-50\/40,
+.bg-amber-50\/45,
+.bg-amber-50\/70 {
+  background-color: #fffbeb !important;
+}
+
+.bg-red-50\/40 {
+  background-color: #fef2f2 !important;
 }
 
 /* ============================================================================
@@ -79,18 +110,20 @@
   }
 
   .quote-hero-card {
-    background: linear-gradient(
-      135deg,
-      rgba(0, 214, 79, 0.16) 0%,
-      #111827 52%,
-      rgba(0, 214, 79, 0.09) 100%
-    ) !important;
+    background:
+      linear-gradient(
+        135deg,
+        rgba(0, 214, 79, 0.16) 0%,
+        rgba(17, 24, 39, 0) 52%,
+        rgba(0, 214, 79, 0.09) 100%
+      ),
+      #111827 !important;
   }
 
   /* Respaldo de degradados claros si se usan utilidades from-/via-/to- */
   .from-snap-green-soft {
-    --tw-gradient-from: rgba(0, 214, 79, 0.16) var(--tw-gradient-from-position) !important;
-    --tw-gradient-to: rgba(0, 214, 79, 0) var(--tw-gradient-to-position) !important;
+    --tw-gradient-from: #0f312c var(--tw-gradient-from-position) !important;
+    --tw-gradient-to: rgba(15, 49, 44, 0) var(--tw-gradient-to-position) !important;
     --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important;
   }
 
@@ -114,20 +147,14 @@
 
   .to-snap-green-soft,
   .to-snap-green-soft\/60 {
-    --tw-gradient-to: rgba(0, 214, 79, 0.1) var(--tw-gradient-to-position) !important;
+    --tw-gradient-to: #0f2c26 var(--tw-gradient-to-position) !important;
   }
 
-  /* Superficies con transparencia sutil para dejar respirar la placa madre detrás sin perder legibilidad */
-  .bg-white {
-    background-color: rgba(17, 24, 39, 0.89) !important;
-  }
-
-  .bg-white\/90 {
-    background-color: rgba(17, 24, 39, 0.92) !important;
-  }
-
+  /* Superficies 100% sólidas (sin transparencias, igual que antes) */
+  .bg-white,
+  .bg-white\/90,
   .bg-white\/95 {
-    background-color: rgba(17, 24, 39, 0.96) !important;
+    background-color: #111827 !important;
   }
 
   .bg-slate-50,
@@ -156,7 +183,7 @@
     background-color: #05080f !important;
   }
 
-  /* Verde suave en modo oscuro */
+  /* Verde suave sólido en modo oscuro (sin transparencia sobre el fondo) */
   .bg-snap-green-soft,
   .bg-snap-green-soft\/70,
   .bg-snap-green-soft\/60,
@@ -164,7 +191,7 @@
   .bg-snap-green-soft\/45,
   .bg-snap-green-soft\/40,
   .bg-snap-green-soft\/35 {
-    background-color: rgba(0, 214, 79, 0.13) !important;
+    background-color: #0f312c !important;
   }
 
   /* Bordes y anillos */
@@ -293,15 +320,15 @@
 
   .hover\:bg-snap-green-soft:hover,
   .hover\:bg-snap-green-soft\/40:hover {
-    background-color: rgba(0, 214, 79, 0.18) !important;
+    background-color: #113b32 !important;
   }
 
   .hover\:bg-amber-100:hover {
-    background-color: rgba(245, 158, 11, 0.26) !important;
+    background-color: #423520 !important;
   }
 
   .hover\:bg-red-50:hover {
-    background-color: rgba(239, 68, 68, 0.24) !important;
+    background-color: #41222c !important;
   }
 
   .hover\:bg-red-600:hover {
@@ -358,11 +385,11 @@
     color: #64748b !important;
   }
 
-  /* Alertas y estados (Rojo, Ámbar, Celeste) */
+  /* Alertas y estados sólidos (Rojo, Ámbar, Celeste — sin transparencia sobre el fondo) */
   .bg-red-50,
   .bg-red-50\/40,
   .bg-red-100 {
-    background-color: rgba(239, 68, 68, 0.16) !important;
+    background-color: #341f2b !important;
   }
 
   .border-red-200,
@@ -384,7 +411,7 @@
   .bg-amber-50\/45,
   .bg-amber-50\/70,
   .bg-amber-100 {
-    background-color: rgba(245, 158, 11, 0.16) !important;
+    background-color: #352d22 !important;
   }
 
   .border-amber-200,
@@ -403,7 +430,7 @@
 
   .bg-sky-50,
   .bg-sky-100 {
-    background-color: rgba(14, 165, 233, 0.16) !important;
+    background-color: #102e46 !important;
   }
 
   .border-sky-200,
@@ -1114,10 +1141,18 @@
 }
 
 /* ============================================================================
-   CAPA DE FONDO ANIMADA DE PLACA MADRE PCB (CLARO Y OSCURO)
+   CAPA DE FONDO ANIMADA DE PLACA MADRE PCB (CLARO Y OSCURO · 60 FPS MÓVIL)
    ============================================================================ */
 .pcb-backdrop-layer {
+  height: 100vh;
+  height: 100lvh;
   opacity: var(--pcb-backdrop-opacity);
+  contain: strict;
+  transform: translateZ(0);
+}
+
+.pcb-ray-canvas {
+  transform: translateZ(0);
 }
 
 .pcb-vignette {
@@ -1135,145 +1170,6 @@
       transparent 34%,
       rgba(5, 8, 16, 0.62) 100%
     );
-  }
-}
-
-@keyframes pcb-signal-flow {
-  0% {
-    stroke-dashoffset: 620;
-    opacity: 0;
-  }
-  12% {
-    opacity: 0.95;
-  }
-  82% {
-    opacity: 0.9;
-  }
-  100% {
-    stroke-dashoffset: -620;
-    opacity: 0;
-  }
-}
-
-@keyframes pcb-signal-flow-long {
-  0% {
-    stroke-dashoffset: 1180;
-    opacity: 0;
-  }
-  10% {
-    opacity: 0.92;
-  }
-  85% {
-    opacity: 0.85;
-  }
-  100% {
-    stroke-dashoffset: -1180;
-    opacity: 0;
-  }
-}
-
-@keyframes pcb-core-breathe {
-  0%,
-  100% {
-    opacity: 0.45;
-  }
-  50% {
-    opacity: 0.95;
-  }
-}
-
-@keyframes pcb-via-glow {
-  0%,
-  100% {
-    opacity: 0.35;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
-@keyframes pcb-sheen-sweep {
-  0% {
-    transform: translateX(-200px) skewX(-18deg);
-  }
-  100% {
-    transform: translateX(2550px) skewX(-18deg);
-  }
-}
-
-.pcb-pulse {
-  stroke-dasharray: 64 556;
-  animation: pcb-signal-flow 2.05s linear infinite;
-}
-
-.pcb-pulse-fast {
-  stroke-dasharray: 52 568;
-  animation-duration: 1.5s;
-}
-
-.pcb-pulse-med {
-  stroke-dasharray: 70 550;
-  animation-duration: 2.15s;
-}
-
-.pcb-pulse-slow {
-  stroke-dasharray: 78 542;
-  animation-duration: 2.65s;
-}
-
-.pcb-pulse-long {
-  stroke-dasharray: 112 1068;
-  animation: pcb-signal-flow-long 2.95s linear infinite;
-}
-
-.pcb-pulse-xl {
-  stroke-dasharray: 128 1052;
-  animation: pcb-signal-flow-long 3.55s linear infinite;
-}
-
-.pcb-delay-1 {
-  animation-delay: -0.45s;
-}
-
-.pcb-delay-2 {
-  animation-delay: -0.95s;
-}
-
-.pcb-delay-3 {
-  animation-delay: -1.5s;
-}
-
-.pcb-delay-4 {
-  animation-delay: -2.1s;
-}
-
-.pcb-delay-5 {
-  animation-delay: -2.75s;
-}
-
-.pcb-core-breathe {
-  animation: pcb-core-breathe 2.8s ease-in-out infinite;
-}
-
-.pcb-via-pulse {
-  animation: pcb-via-glow 1.9s ease-in-out infinite;
-}
-
-.pcb-sheen {
-  animation: pcb-sheen-sweep 12s linear infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .pcb-pulse,
-  .pcb-pulse-long,
-  .pcb-pulse-xl,
-  .pcb-core-breathe,
-  .pcb-via-pulse,
-  .pcb-sheen {
-    animation: none !important;
-  }
-  .pcb-sheen {
-    opacity: 0;
   }
 }
 

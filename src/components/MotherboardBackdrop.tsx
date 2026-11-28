@@ -1,679 +1,900 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 
-interface QfpChipProps {
+const BOARD_W = 1920;
+const BOARD_H = 1080;
+
+type Point = readonly [number, number];
+
+interface QfpChipDef {
   cx: number;
   cy: number;
-  size?: number;
-  pinsPerSide?: number;
-  labelLines?: [string, string];
+  size: number;
+  pinsPerSide: number;
+  labelLines: [string, string];
 }
 
-function QfpChip({
-  cx,
-  cy,
-  size = 132,
-  pinsPerSide = 12,
-  labelLines,
-}: QfpChipProps) {
-  const half = size / 2;
-  const x = cx - half;
-  const y = cy - half;
-  const pinLen = 14;
-  const pinThick = 3;
-  const margin = 14;
-  const usable = size - margin * 2;
-  const step = usable / Math.max(1, pinsPerSide - 1);
-
-  const offsets = Array.from({ length: pinsPerSide }, (_, i) => margin + i * step);
-
-  return (
-    <g>
-      {/* Pines metálicos en los 4 lados */}
-      <g fill="var(--pcb-pin)">
-        {offsets.map((off, idx) => (
-          <React.Fragment key={idx}>
-            {/* Arriba */}
-            <rect
-              x={x + off - pinThick / 2}
-              y={y - pinLen}
-              width={pinThick}
-              height={pinLen}
-              rx={1}
-            />
-            {/* Abajo */}
-            <rect
-              x={x + off - pinThick / 2}
-              y={y + size}
-              width={pinThick}
-              height={pinLen}
-              rx={1}
-            />
-            {/* Izquierda */}
-            <rect
-              x={x - pinLen}
-              y={y + off - pinThick / 2}
-              width={pinLen}
-              height={pinThick}
-              rx={1}
-            />
-            {/* Derecha */}
-            <rect
-              x={x + size}
-              y={y + off - pinThick / 2}
-              width={pinLen}
-              height={pinThick}
-              rx={1}
-            />
-          </React.Fragment>
-        ))}
-      </g>
-
-      {/* Sombra y cuerpo biselado del encapsulado QFP */}
-      <rect
-        x={x + 4}
-        y={y + 6}
-        width={size}
-        height={size}
-        rx={10}
-        fill="var(--pcb-shadow)"
-      />
-      <rect
-        x={x}
-        y={y}
-        width={size}
-        height={size}
-        rx={9}
-        fill="var(--pcb-chip-body)"
-        stroke="var(--pcb-chip-border)"
-        strokeWidth={2}
-      />
-      <rect
-        x={x + 9}
-        y={y + 9}
-        width={size - 18}
-        height={size - 18}
-        rx={5}
-        fill="var(--pcb-chip-top)"
-        stroke="var(--pcb-chip-highlight)"
-        strokeWidth={1}
-        strokeOpacity={0.55}
-      />
-
-      {/* Punto indicador de Pin 1 */}
-      <circle
-        cx={x + 21}
-        cy={y + 21}
-        r={3.2}
-        fill="var(--pcb-pin)"
-        opacity={0.75}
-      />
-
-      {/* Grabado láser sutil */}
-      {labelLines && (
-        <g
-          fill="var(--pcb-pin)"
-          opacity={0.42}
-          fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-          fontSize={8.5}
-          fontWeight={700}
-          textAnchor="middle"
-        >
-          <text x={cx} y={cy - 3}>
-            {labelLines[0]}
-          </text>
-          <text x={cx} y={cy + 10} fontSize={7}>
-            {labelLines[1]}
-          </text>
-        </g>
-      )}
-    </g>
-  );
-}
-
-interface SideIcChipProps {
+interface SideChipDef {
   x: number;
   y: number;
   w: number;
   h: number;
 }
 
-function SideIcChip({ x, y, w, h }: SideIcChipProps) {
-  const pinLen = 9;
-  const pinThick = 2.6;
-  const marginX = 9;
-  const marginY = 8;
+interface RayDef {
+  points: readonly Point[];
+  speed: number; // Unidades SVG por segundo (suave y lento)
+  tailLen: number;
+  gap: number;
+  phase: number;
+  width?: number;
+}
 
-  const pinsHoriz = Math.max(4, Math.min(8, Math.round((w - marginX * 2) / 10) + 1));
-  const pinsVert = Math.max(3, Math.min(6, Math.round((h - marginY * 2) / 10) + 1));
+interface CompiledRay {
+  points: readonly Point[];
+  segLengths: number[];
+  totalLen: number;
+  speed: number;
+  tailLen: number;
+  cycleLen: number;
+  phase: number;
+  width: number;
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
 
-  const stepX = (w - marginX * 2) / Math.max(1, pinsHoriz - 1);
-  const stepY = (h - marginY * 2) / Math.max(1, pinsVert - 1);
+const QFP_CHIPS: readonly QfpChipDef[] = [
+  { cx: 960, cy: 186, size: 132, pinsPerSide: 12, labelLines: ['US-MCU', 'LAB-01'] },
+  { cx: 960, cy: 894, size: 132, pinsPerSide: 12, labelLines: ['US-PWR', 'PMIC-4'] },
+  { cx: 430, cy: 540, size: 132, pinsPerSide: 12, labelLines: ['US-DSP', 'CORE-L'] },
+  { cx: 1490, cy: 540, size: 132, pinsPerSide: 12, labelLines: ['US-IO', 'CORE-R'] },
+];
 
-  const xOffsets = Array.from({ length: pinsHoriz }, (_, i) => marginX + i * stepX);
-  const yOffsets = Array.from({ length: pinsVert }, (_, i) => marginY + i * stepY);
+const SIDE_CHIPS: readonly SideChipDef[] = [
+  // Columna lateral izquierda
+  { x: 64, y: 112, w: 62, h: 48 },
+  { x: 54, y: 236, w: 84, h: 52 },
+  { x: 68, y: 368, w: 58, h: 50 },
+  { x: 68, y: 664, w: 58, h: 50 },
+  { x: 54, y: 794, w: 84, h: 52 },
+  { x: 64, y: 920, w: 62, h: 48 },
+  // Columna lateral derecha (espejo)
+  { x: 1794, y: 112, w: 62, h: 48 },
+  { x: 1782, y: 236, w: 84, h: 52 },
+  { x: 1794, y: 368, w: 58, h: 50 },
+  { x: 1794, y: 664, w: 58, h: 50 },
+  { x: 1782, y: 794, w: 84, h: 52 },
+  { x: 1794, y: 920, w: 62, h: 48 },
+  // Chips intermedios diagonales
+  { x: 300, y: 110, w: 72, h: 52 },
+  { x: 1548, y: 110, w: 72, h: 52 },
+  { x: 300, y: 918, w: 72, h: 52 },
+  { x: 1548, y: 918, w: 72, h: 52 },
+  { x: 632, y: 118, w: 56, h: 38 },
+  { x: 1232, y: 118, w: 56, h: 38 },
+  { x: 632, y: 924, w: 56, h: 38 },
+  { x: 1232, y: 924, w: 56, h: 38 },
+];
 
-  return (
-    <g>
-      {/* Paticas metálicas en los 4 lados del chip */}
-      <g fill="var(--pcb-pin)">
-        {xOffsets.map((off, idx) => (
-          <React.Fragment key={`h-${idx}`}>
-            {/* Arriba */}
-            <rect
-              x={x + off - pinThick / 2}
-              y={y - pinLen}
-              width={pinThick}
-              height={pinLen}
-              rx={0.9}
-            />
-            {/* Abajo */}
-            <rect
-              x={x + off - pinThick / 2}
-              y={y + h}
-              width={pinThick}
-              height={pinLen}
-              rx={0.9}
-            />
-          </React.Fragment>
-        ))}
-        {yOffsets.map((off, idx) => (
-          <React.Fragment key={`v-${idx}`}>
-            {/* Izquierda */}
-            <rect
-              x={x - pinLen}
-              y={y + off - pinThick / 2}
-              width={pinLen}
-              height={pinThick}
-              rx={0.9}
-            />
-            {/* Derecha */}
-            <rect
-              x={x + w}
-              y={y + off - pinThick / 2}
-              width={pinLen}
-              height={pinThick}
-              rx={0.9}
-            />
-          </React.Fragment>
-        ))}
-      </g>
+const CYLINDRICAL_CAPS: readonly (readonly [number, number, number])[] = [
+  [216, 134, 24],
+  [1704, 134, 24],
+  [216, 946, 24],
+  [1704, 946, 24],
+  [664, 344, 17],
+  [1256, 344, 17],
+  [664, 736, 17],
+  [1256, 736, 17],
+];
 
-      {/* Sombra y cuerpo biselado del chip */}
-      <rect
-        x={x + 3}
-        y={y + 4}
-        width={w}
-        height={h}
-        rx={6}
-        fill="var(--pcb-shadow)"
-      />
-      <rect
-        x={x}
-        y={y}
-        width={w}
-        height={h}
-        rx={5}
-        fill="var(--pcb-chip-body)"
-        stroke="var(--pcb-chip-border)"
-        strokeWidth={1.6}
-      />
-      <rect
-        x={x + 6}
-        y={y + 6}
-        width={w - 12}
-        height={h - 12}
-        rx={3}
-        fill="var(--pcb-chip-top)"
-        stroke="var(--pcb-chip-highlight)"
-        strokeWidth={0.85}
-        strokeOpacity={0.45}
-      />
-      {/* Punto indicador de Pin 1 */}
-      <circle
-        cx={x + 12}
-        cy={y + 12}
-        r={2}
-        fill="var(--pcb-pin)"
-        opacity={0.7}
-      />
-    </g>
-  );
+const MICRO_SMD_ROWS: readonly (readonly [number, number, number])[] = [
+  [705, 420, 6],
+  [705, 610, 6],
+  [1200, 420, 6],
+  [1200, 610, 6],
+  [820, 140, 5],
+  [1085, 140, 5],
+  [820, 880, 5],
+  [1085, 880, 5],
+];
+
+const CPU_SIDE_VIAS: readonly (readonly [number, number, boolean])[] = [
+  [762, 412, true],
+  [762, 456, false],
+  [762, 500, false],
+  [762, 540, true],
+  [762, 580, false],
+  [762, 624, false],
+  [762, 668, true],
+  [796, 434, false],
+  [796, 478, true],
+  [796, 520, false],
+  [796, 560, false],
+  [796, 602, true],
+  [796, 646, false],
+  [1124, 434, false],
+  [1124, 478, true],
+  [1124, 520, false],
+  [1124, 560, false],
+  [1124, 602, true],
+  [1124, 646, false],
+  [1158, 412, true],
+  [1158, 456, false],
+  [1158, 500, false],
+  [1158, 540, true],
+  [1158, 580, false],
+  [1158, 624, false],
+  [1158, 668, true],
+  [834, 290, false],
+  [1086, 290, false],
+  [834, 790, false],
+  [1086, 790, false],
+  [600, 396, true],
+  [1320, 396, true],
+  [600, 684, true],
+  [1320, 684, true],
+  [320, 260, false],
+  [1600, 260, false],
+  [320, 820, false],
+  [1600, 820, false],
+];
+
+const GLOWING_VIAS: readonly (readonly [number, number, number])[] = CPU_SIDE_VIAS.filter(
+  ([, , glowing]) => glowing
+).map(([x, y], idx) => [x, y, idx * 0.9] as const);
+
+// Todas las pistas de cobre a 45° unificadas en un solo <path> para carga instantánea en móvil y escritorio
+const STATIC_TRACES_D = [
+  // Bus vertical superior
+  'M912 390V260',
+  'M924 390V260',
+  'M936 390V260',
+  'M948 390V260',
+  'M960 390V260',
+  'M972 390V260',
+  'M984 390V260',
+  'M996 390V260',
+  'M1008 390V260',
+  'M920 112V0',
+  'M936 112V0',
+  'M952 112V0',
+  'M968 112V0',
+  'M984 112V0',
+  'M1000 112V0',
+  // Bus vertical inferior
+  'M912 690V820',
+  'M924 690V820',
+  'M936 690V820',
+  'M948 690V820',
+  'M960 690V820',
+  'M972 690V820',
+  'M984 690V820',
+  'M996 690V820',
+  'M1008 690V820',
+  'M920 968V1080',
+  'M936 968V1080',
+  'M952 968V1080',
+  'M968 968V1080',
+  'M984 968V1080',
+  'M1000 968V1080',
+  // Bus horizontal izquierdo
+  'M835 492H502',
+  'M835 508H502',
+  'M835 524H502',
+  'M835 540H502',
+  'M835 556H502',
+  'M835 572H502',
+  'M835 588H502',
+  'M358 492H240L188 440H0',
+  'M358 508H224L172 456H0',
+  'M358 524H0',
+  'M358 540H0',
+  'M358 556H0',
+  'M358 572H224L172 624H0',
+  'M358 588H240L188 640H0',
+  // Bus horizontal derecho
+  'M1085 492H1418',
+  'M1085 508H1418',
+  'M1085 524H1418',
+  'M1085 540H1418',
+  'M1085 556H1418',
+  'M1085 572H1418',
+  'M1085 588H1418',
+  'M1562 492H1680L1732 440H1920',
+  'M1562 508H1696L1748 456H1920',
+  'M1562 524H1920',
+  'M1562 540H1920',
+  'M1562 556H1920',
+  'M1562 572H1696L1748 624H1920',
+  'M1562 588H1680L1732 640H1920',
+  // Diagonales Cuadrante Superior Izquierdo
+  'M860 390L730 260H560L450 150V0',
+  'M876 390L750 264H580L472 156V0',
+  'M892 390L770 268H605L494 158V0',
+  'M835 456H690L560 326H340L220 206H0',
+  'M835 438H708L578 308H360L242 190H0',
+  'M835 420H726L596 290H382L264 172H0',
+  'M888 188H700L600 88H280L192 0',
+  'M888 168H716L616 68H304L236 0',
+  'M430 468V370L320 260H140L80 320H0',
+  'M410 468V385L305 280H125L65 340H0',
+  // Diagonales Cuadrante Superior Derecho
+  'M1060 390L1190 260H1360L1470 150V0',
+  'M1044 390L1170 264H1340L1448 156V0',
+  'M1028 390L1150 268H1315L1426 158V0',
+  'M1085 456H1230L1360 326H1580L1700 206H1920',
+  'M1085 438H1212L1342 308H1560L1678 190H1920',
+  'M1085 420H1194L1324 290H1538L1656 172H1920',
+  'M1032 188H1220L1320 88H1640L1728 0',
+  'M1032 168H1204L1304 68H1616L1684 0',
+  'M1490 468V370L1600 260H1780L1840 320H1920',
+  'M1510 468V385L1615 280H1795L1855 340H1920',
+  // Diagonales Cuadrante Inferior Izquierdo
+  'M860 690L730 820H560L450 930V1080',
+  'M876 690L750 816H580L472 924V1080',
+  'M892 690L770 812H605L494 922V1080',
+  'M835 624H690L560 754H340L220 874H0',
+  'M835 642H708L578 772H360L242 890H0',
+  'M835 660H726L596 790H382L264 908H0',
+  'M888 892H700L600 992H280L192 1080',
+  'M888 912H716L616 1012H304L236 1080',
+  'M430 612V710L320 820H140L80 760H0',
+  'M410 612V695L305 800H125L65 740H0',
+  // Diagonales Cuadrante Inferior Derecho
+  'M1060 690L1190 820H1360L1470 930V1080',
+  'M1044 690L1170 816H1340L1448 924V1080',
+  'M1028 690L1150 812H1315L1426 922V1080',
+  'M1085 624H1230L1360 754H1580L1700 874H1920',
+  'M1085 642H1212L1342 772H1560L1678 890H1920',
+  'M1085 660H1194L1324 790H1538L1656 908H1920',
+  'M1032 892H1220L1320 992H1640L1728 1080',
+  'M1032 912H1204L1304 1012H1616L1684 1080',
+  'M1490 612V710L1600 820H1780L1840 760H1920',
+  'M1510 612V695L1615 800H1795L1855 740H1920',
+].join(' ');
+
+function rectPath(x: number, y: number, w: number, h: number): string {
+  return `M${x.toFixed(1)} ${y.toFixed(1)}h${w.toFixed(1)}v${h.toFixed(1)}h${(-w).toFixed(1)}Z`;
+}
+
+// Todas las paticas metálicas (4 QFP + 20 chips laterales/periféricos = 592 pines) en UN SOLO <path>
+function buildAllPinsPath(): string {
+  const parts: string[] = [];
+
+  for (const chip of QFP_CHIPS) {
+    const half = chip.size / 2;
+    const x = chip.cx - half;
+    const y = chip.cy - half;
+    const pinLen = 14;
+    const pinThick = 3;
+    const margin = 14;
+    const step = (chip.size - margin * 2) / Math.max(1, chip.pinsPerSide - 1);
+
+    for (let i = 0; i < chip.pinsPerSide; i++) {
+      const off = margin + i * step;
+      parts.push(rectPath(x + off - pinThick / 2, y - pinLen, pinThick, pinLen));
+      parts.push(rectPath(x + off - pinThick / 2, y + chip.size, pinThick, pinLen));
+      parts.push(rectPath(x - pinLen, y + off - pinThick / 2, pinLen, pinThick));
+      parts.push(rectPath(x + chip.size, y + off - pinThick / 2, pinLen, pinThick));
+    }
+  }
+
+  for (const chip of SIDE_CHIPS) {
+    const pinLen = 9;
+    const pinThick = 2.6;
+    const marginX = 9;
+    const marginY = 8;
+    const pinsHoriz = Math.max(4, Math.min(8, Math.round((chip.w - marginX * 2) / 10) + 1));
+    const pinsVert = Math.max(3, Math.min(6, Math.round((chip.h - marginY * 2) / 10) + 1));
+    const stepX = (chip.w - marginX * 2) / Math.max(1, pinsHoriz - 1);
+    const stepY = (chip.h - marginY * 2) / Math.max(1, pinsVert - 1);
+
+    for (let i = 0; i < pinsHoriz; i++) {
+      const off = marginX + i * stepX;
+      parts.push(rectPath(chip.x + off - pinThick / 2, chip.y - pinLen, pinThick, pinLen));
+      parts.push(rectPath(chip.x + off - pinThick / 2, chip.y + chip.h, pinThick, pinLen));
+    }
+    for (let i = 0; i < pinsVert; i++) {
+      const off = marginY + i * stepY;
+      parts.push(rectPath(chip.x - pinLen, chip.y + off - pinThick / 2, pinLen, pinThick));
+      parts.push(rectPath(chip.x + chip.w, chip.y + off - pinThick / 2, pinLen, pinThick));
+    }
+  }
+
+  return parts.join('');
+}
+
+// Micro-resistencias SMD (terminales y cuerpos agrupados en 2 paths)
+function buildMicroSmdPaths(): { padsD: string; bodiesD: string } {
+  const pads: string[] = [];
+  const bodies: string[] = [];
+  for (const [rx, ry, count] of MICRO_SMD_ROWS) {
+    for (let i = 0; i < count; i++) {
+      const yPos = ry + i * 14;
+      pads.push(rectPath(rx - 4, yPos, 4, 6));
+      pads.push(rectPath(rx + 10, yPos, 4, 6));
+      bodies.push(rectPath(rx, yPos, 10, 6));
+    }
+  }
+  return { padsD: pads.join(''), bodiesD: bodies.join('') };
+}
+
+const ALL_PINS_D = buildAllPinsPath();
+const MICRO_SMD_PATHS = buildMicroSmdPaths();
+
+// Rayos eléctricos suaves y lentos (velocidades entre 60 y 98 unidades/seg)
+const RAW_RAYS: readonly RayDef[] = [
+  // CPU <-> QFP Superior y borde superior
+  { points: [[948, 390], [948, 260]], speed: 68, tailLen: 64, gap: 420, phase: 40 },
+  { points: [[972, 260], [972, 390]], speed: 64, tailLen: 62, gap: 460, phase: 260 },
+  { points: [[952, 112], [952, 0]], speed: 62, tailLen: 54, gap: 410, phase: 190 },
+  // CPU <-> QFP Inferior y borde inferior
+  { points: [[948, 690], [948, 820]], speed: 66, tailLen: 64, gap: 440, phase: 150 },
+  { points: [[972, 820], [972, 690]], speed: 62, tailLen: 62, gap: 470, phase: 380 },
+  { points: [[968, 968], [968, 1080]], speed: 64, tailLen: 54, gap: 430, phase: 80 },
+  // CPU <-> QFP Izquierdo -> Borde izquierdo
+  { points: [[835, 524], [502, 524]], speed: 74, tailLen: 88, gap: 520, phase: 110 },
+  { points: [[502, 556], [835, 556]], speed: 70, tailLen: 84, gap: 560, phase: 420 },
+  { points: [[358, 540], [0, 540]], speed: 72, tailLen: 86, gap: 540, phase: 240 },
+  // CPU <-> QFP Derecho -> Borde derecho
+  { points: [[1085, 524], [1418, 524]], speed: 74, tailLen: 88, gap: 530, phase: 310 },
+  { points: [[1418, 556], [1085, 556]], speed: 70, tailLen: 84, gap: 560, phase: 60 },
+  { points: [[1562, 540], [1920, 540]], speed: 72, tailLen: 86, gap: 540, phase: 390 },
+  // Arterias diagonales largas a 45° hacia las 4 esquinas
+  {
+    points: [[860, 390], [730, 260], [560, 260], [450, 150], [450, 0]],
+    speed: 88,
+    tailLen: 120,
+    gap: 720,
+    phase: 90,
+    width: 2.3,
+  },
+  {
+    points: [[1060, 390], [1190, 260], [1360, 260], [1470, 150], [1470, 0]],
+    speed: 86,
+    tailLen: 120,
+    gap: 740,
+    phase: 540,
+    width: 2.3,
+  },
+  {
+    points: [[860, 690], [730, 820], [560, 820], [450, 930], [450, 1080]],
+    speed: 86,
+    tailLen: 120,
+    gap: 760,
+    phase: 860,
+    width: 2.3,
+  },
+  {
+    points: [[1060, 690], [1190, 820], [1360, 820], [1470, 930], [1470, 1080]],
+    speed: 88,
+    tailLen: 120,
+    gap: 720,
+    phase: 340,
+    width: 2.3,
+  },
+  // Arterias horizontales-diagonales exteriores
+  {
+    points: [[835, 456], [690, 456], [560, 326], [340, 326], [220, 206], [0, 206]],
+    speed: 94,
+    tailLen: 128,
+    gap: 820,
+    phase: 680,
+  },
+  {
+    points: [[1085, 456], [1230, 456], [1360, 326], [1580, 326], [1700, 206], [1920, 206]],
+    speed: 92,
+    tailLen: 128,
+    gap: 840,
+    phase: 190,
+  },
+  {
+    points: [[835, 624], [690, 624], [560, 754], [340, 754], [220, 874], [0, 874]],
+    speed: 92,
+    tailLen: 128,
+    gap: 840,
+    phase: 450,
+  },
+  {
+    points: [[1085, 624], [1230, 624], [1360, 754], [1580, 754], [1700, 874], [1920, 874]],
+    speed: 94,
+    tailLen: 128,
+    gap: 820,
+    phase: 960,
+  },
+  // Retornos suaves desde bordes hacia chips QFP
+  {
+    points: [[192, 0], [280, 88], [600, 88], [700, 188], [888, 188]],
+    speed: 84,
+    tailLen: 112,
+    gap: 780,
+    phase: 610,
+  },
+  {
+    points: [[1728, 1080], [1640, 992], [1320, 992], [1220, 892], [1032, 892]],
+    speed: 84,
+    tailLen: 112,
+    gap: 780,
+    phase: 220,
+  },
+  // Rayos laterales junto a los chips de los lados (se omiten automáticamente en pantallas estrechas)
+  {
+    points: [[358, 492], [240, 492], [188, 440], [0, 440]],
+    speed: 74,
+    tailLen: 88,
+    gap: 540,
+    phase: 180,
+  },
+  {
+    points: [[0, 640], [188, 640], [240, 588], [358, 588]],
+    speed: 72,
+    tailLen: 88,
+    gap: 580,
+    phase: 470,
+  },
+  {
+    points: [[1562, 492], [1680, 492], [1732, 440], [1920, 440]],
+    speed: 74,
+    tailLen: 88,
+    gap: 540,
+    phase: 340,
+  },
+  {
+    points: [[1920, 640], [1732, 640], [1680, 588], [1562, 588]],
+    speed: 72,
+    tailLen: 88,
+    gap: 580,
+    phase: 110,
+  },
+  {
+    points: [[430, 468], [430, 370], [320, 260], [140, 260], [80, 320], [0, 320]],
+    speed: 80,
+    tailLen: 102,
+    gap: 660,
+    phase: 520,
+  },
+  {
+    points: [[0, 760], [80, 760], [140, 820], [320, 820], [430, 710], [430, 612]],
+    speed: 80,
+    tailLen: 102,
+    gap: 660,
+    phase: 230,
+  },
+  {
+    points: [[1490, 468], [1490, 370], [1600, 260], [1780, 260], [1840, 320], [1920, 320]],
+    speed: 80,
+    tailLen: 102,
+    gap: 660,
+    phase: 140,
+  },
+  {
+    points: [[1920, 760], [1840, 760], [1780, 820], [1600, 820], [1490, 710], [1490, 612]],
+    speed: 80,
+    tailLen: 102,
+    gap: 660,
+    phase: 410,
+  },
+];
+
+const COMPILED_RAYS: readonly CompiledRay[] = RAW_RAYS.map((r) => {
+  const segLengths: number[] = [];
+  let totalLen = 0;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+
+  for (let i = 0; i < r.points.length; i++) {
+    const [px, py] = r.points[i];
+    if (px < minX) minX = px;
+    if (px > maxX) maxX = px;
+    if (py < minY) minY = py;
+    if (py > maxY) maxY = py;
+
+    if (i > 0) {
+      const [prevX, prevY] = r.points[i - 1];
+      const len = Math.hypot(px - prevX, py - prevY);
+      segLengths.push(len);
+      totalLen += len;
+    }
+  }
+
+  return {
+    points: r.points,
+    segLengths,
+    totalLen,
+    speed: r.speed,
+    tailLen: r.tailLen,
+    cycleLen: totalLen + r.tailLen + r.gap,
+    phase: r.phase,
+    width: r.width ?? 2,
+    minX,
+    maxX,
+    minY,
+    maxY,
+  };
+});
+
+function strokePolylineSlice(
+  ctx: CanvasRenderingContext2D,
+  ray: CompiledRay,
+  d0: number,
+  d1: number,
+  scale: number,
+  ox: number,
+  oy: number
+): [number, number] {
+  ctx.beginPath();
+  let started = false;
+  let acc = 0;
+  let tipX = 0;
+  let tipY = 0;
+
+  for (let i = 0; i < ray.segLengths.length; i++) {
+    const segLen = ray.segLengths[i];
+    const nextAcc = acc + segLen;
+
+    if (nextAcc >= d0 && acc <= d1 && segLen > 0) {
+      const [x1, y1] = ray.points[i];
+      const [x2, y2] = ray.points[i + 1];
+
+      const tStart = d0 > acc ? (d0 - acc) / segLen : 0;
+      const tEnd = d1 < nextAcc ? (d1 - acc) / segLen : 1;
+
+      const sx = ox + (x1 + (x2 - x1) * tStart) * scale;
+      const sy = oy + (y1 + (y2 - y1) * tStart) * scale;
+      const ex = ox + (x1 + (x2 - x1) * tEnd) * scale;
+      const ey = oy + (y1 + (y2 - y1) * tEnd) * scale;
+
+      if (!started) {
+        ctx.moveTo(sx, sy);
+        started = true;
+      }
+      ctx.lineTo(ex, ey);
+      tipX = ex;
+      tipY = ey;
+    }
+
+    acc = nextAcc;
+    if (acc > d1) break;
+  }
+
+  if (started) {
+    ctx.stroke();
+  }
+  return [tipX, tipY];
 }
 
 /**
  * Capa de fondo animada de placa madre PCB (capa más trasera de toda la web).
- * Inspirada en una placa electrónica de precisión simétrica con procesador central,
- * microchips QFP, inductores VRM, pistas de cobre a 45° y pulsos eléctricos vivos.
- * Se adapta automáticamente a modo claro y modo oscuro, respeta `prefers-reduced-motion`
- * y se oculta al imprimir (`.no-print`).
+ * Arquitectura optimizada para 60 FPS fluidos en teléfono y escritorio:
+ * - SVG 100% estático (sin filtros feGaussianBlur ni repintados por frame) con trazas y paticas unificadas.
+ * - Canvas 2D ligero sin shadowBlur únicamente para los rayos eléctricos lentos y vías luminosas,
+ *   con recorte de viewport (culling), DPR adaptado a móvil y pausa automática en segundo plano.
  */
 export default function MotherboardBackdrop() {
-  // Pistas base de alta densidad a 45° (simétricas respecto al procesador central 960, 540)
-  const staticTracePaths = [
-    // Bus vertical superior (CPU -> Chip QFP Superior -> Borde superior)
-    'M 912 390 L 912 260',
-    'M 924 390 L 924 260',
-    'M 936 390 L 936 260',
-    'M 948 390 L 948 260',
-    'M 960 390 L 960 260',
-    'M 972 390 L 972 260',
-    'M 984 390 L 984 260',
-    'M 996 390 L 996 260',
-    'M 1008 390 L 1008 260',
-    'M 920 112 L 920 0',
-    'M 936 112 L 936 0',
-    'M 952 112 L 952 0',
-    'M 968 112 L 968 0',
-    'M 984 112 L 984 0',
-    'M 1000 112 L 1000 0',
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-    // Bus vertical inferior (CPU -> Chip QFP Inferior -> Borde inferior)
-    'M 912 690 L 912 820',
-    'M 924 690 L 924 820',
-    'M 936 690 L 936 820',
-    'M 948 690 L 948 820',
-    'M 960 690 L 960 820',
-    'M 972 690 L 972 820',
-    'M 984 690 L 984 820',
-    'M 996 690 L 996 820',
-    'M 1008 690 L 1008 820',
-    'M 920 968 L 920 1080',
-    'M 936 968 L 936 1080',
-    'M 952 968 L 952 1080',
-    'M 968 968 L 968 1080',
-    'M 984 968 L 984 1080',
-    'M 1000 968 L 1000 1080',
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
 
-    // Bus horizontal izquierdo (CPU -> Chip QFP Izquierdo -> Borde izquierdo)
-    'M 835 492 L 502 492',
-    'M 835 508 L 502 508',
-    'M 835 524 L 502 524',
-    'M 835 540 L 502 540',
-    'M 835 556 L 502 556',
-    'M 835 572 L 502 572',
-    'M 835 588 L 502 588',
-    'M 358 492 L 240 492 L 188 440 L 0 440',
-    'M 358 508 L 224 508 L 172 456 L 0 456',
-    'M 358 524 L 0 524',
-    'M 358 540 L 0 540',
-    'M 358 556 L 0 556',
-    'M 358 572 L 224 572 L 172 624 L 0 624',
-    'M 358 588 L 240 588 L 188 640 L 0 640',
+    const ctx = canvas.getContext('2d', { alpha: true });
+    if (!ctx) return;
 
-    // Bus horizontal derecho (CPU -> Chip QFP Derecho -> Borde derecho)
-    'M 1085 492 L 1418 492',
-    'M 1085 508 L 1418 508',
-    'M 1085 524 L 1418 524',
-    'M 1085 540 L 1418 540',
-    'M 1085 556 L 1418 556',
-    'M 1085 572 L 1418 572',
-    'M 1085 588 L 1418 588',
-    'M 1562 492 L 1680 492 L 1732 440 L 1920 440',
-    'M 1562 508 L 1696 508 L 1748 456 L 1920 456',
-    'M 1562 524 L 1920 524',
-    'M 1562 540 L 1920 540',
-    'M 1562 556 L 1920 556',
-    'M 1562 572 L 1696 572 L 1748 624 L 1920 624',
-    'M 1562 588 L 1680 588 L 1732 640 L 1920 640',
+    const reducedMotionMq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const darkMq = window.matchMedia('(prefers-color-scheme: dark)');
 
-    // Diagonales a 45° Cuadrante Superior Izquierdo
-    'M 860 390 L 730 260 L 560 260 L 450 150 L 450 0',
-    'M 876 390 L 750 264 L 580 264 L 472 156 L 472 0',
-    'M 892 390 L 770 268 L 605 268 L 494 158 L 494 0',
-    'M 835 456 L 690 456 L 560 326 L 340 326 L 220 206 L 0 206',
-    'M 835 438 L 708 438 L 578 308 L 360 308 L 242 190 L 0 190',
-    'M 835 420 L 726 420 L 596 290 L 382 290 L 264 172 L 0 172',
-    'M 888 188 L 700 188 L 600 88 L 280 88 L 192 0',
-    'M 888 168 L 716 168 L 616 68 L 304 68 L 236 0',
-    'M 430 468 L 430 370 L 320 260 L 140 260 L 80 320 L 0 320',
-    'M 410 468 L 410 385 L 305 280 L 125 280 L 65 340 L 0 340',
+    let isDark = darkMq.matches;
+    let rafId = 0;
+    let running = false;
+    let lastTs = 0;
+    let elapsed = 0;
 
-    // Diagonales a 45° Cuadrante Superior Derecho (espejo exacto)
-    'M 1060 390 L 1190 260 L 1360 260 L 1470 150 L 1470 0',
-    'M 1044 390 L 1170 264 L 1340 264 L 1448 156 L 1448 0',
-    'M 1028 390 L 1150 268 L 1315 268 L 1426 158 L 1426 0',
-    'M 1085 456 L 1230 456 L 1360 326 L 1580 326 L 1700 206 L 1920 206',
-    'M 1085 438 L 1212 438 L 1342 308 L 1560 308 L 1678 190 L 1920 190',
-    'M 1085 420 L 1194 420 L 1324 290 L 1538 290 L 1656 172 L 1920 172',
-    'M 1032 188 L 1220 188 L 1320 88 L 1640 88 L 1728 0',
-    'M 1032 168 L 1204 168 L 1304 68 L 1616 68 L 1684 0',
-    'M 1490 468 L 1490 370 L 1600 260 L 1780 260 L 1840 320 L 1920 320',
-    'M 1510 468 L 1510 385 L 1615 280 L 1795 280 L 1855 340 L 1920 340',
+    let vw = 0;
+    let vh = 0;
+    let dpr = 1;
+    let scale = 1;
+    let ox = 0;
+    let oy = 0;
+    let visMinX = 0;
+    let visMaxX = BOARD_W;
+    let visMinY = 0;
+    let visMaxY = BOARD_H;
 
-    // Diagonales a 45° Cuadrante Inferior Izquierdo
-    'M 860 690 L 730 820 L 560 820 L 450 930 L 450 1080',
-    'M 876 690 L 750 816 L 580 816 L 472 924 L 472 1080',
-    'M 892 690 L 770 812 L 605 812 L 494 922 L 494 1080',
-    'M 835 624 L 690 624 L 560 754 L 340 754 L 220 874 L 0 874',
-    'M 835 642 L 708 642 L 578 772 L 360 772 L 242 890 L 0 890',
-    'M 835 660 L 726 660 L 596 790 L 382 790 L 264 908 L 0 908',
-    'M 888 892 L 700 892 L 600 992 L 280 992 L 192 1080',
-    'M 888 912 L 716 912 L 616 1012 L 304 1012 L 236 1080',
-    'M 430 612 L 430 710 L 320 820 L 140 820 L 80 760 L 0 760',
-    'M 410 612 L 410 695 L 305 800 L 125 800 L 65 740 L 0 740',
+    const syncSize = (force: boolean) => {
+      const rect = canvas.getBoundingClientRect();
+      const nextW = Math.max(1, Math.round(rect.width || window.innerWidth));
+      const nextH = Math.max(1, Math.round(rect.height || window.innerHeight));
 
-    // Diagonales a 45° Cuadrante Inferior Derecho (espejo exacto)
-    'M 1060 690 L 1190 820 L 1360 820 L 1470 930 L 1470 1080',
-    'M 1044 690 L 1170 816 L 1340 816 L 1448 924 L 1448 1080',
-    'M 1028 690 L 1150 812 L 1315 812 L 1426 922 L 1426 1080',
-    'M 1085 624 L 1230 624 L 1360 754 L 1580 754 L 1700 874 L 1920 874',
-    'M 1085 642 L 1212 642 L 1342 772 L 1560 772 L 1678 890 L 1920 890',
-    'M 1085 660 L 1194 660 L 1324 790 L 1538 790 L 1656 908 L 1920 908',
-    'M 1032 892 L 1220 892 L 1320 992 L 1640 992 L 1728 1080',
-    'M 1032 912 L 1204 912 L 1304 1012 L 1616 1012 L 1684 1080',
-    'M 1490 612 L 1490 710 L 1600 820 L 1780 820 L 1840 760 L 1920 760',
-    'M 1510 612 L 1510 695 L 1615 800 L 1795 800 L 1855 740 L 1920 740',
-  ];
+      // Evita redimensionar el canvas por el salto de barra de direcciones al hacer scroll en móvil
+      if (!force && nextW === vw && Math.abs(nextH - vh) < 120) {
+        return;
+      }
 
-  // Rutas electrificadas con pulsos animados de señal (#00D64F) viajando por la placa
-  const animatedSignalPulses: Array<{
-    d: string;
-    cls: string;
-    width?: number;
-  }> = [
-    // CPU -> QFP Superior y borde superior
-    { d: 'M 948 390 L 948 260', cls: 'pcb-pulse pcb-pulse-fast' },
-    { d: 'M 972 260 L 972 390', cls: 'pcb-pulse pcb-pulse-med pcb-delay-2' },
-    { d: 'M 952 112 L 952 0', cls: 'pcb-pulse pcb-pulse-fast pcb-delay-3' },
-    // CPU -> QFP Inferior y borde inferior
-    { d: 'M 948 690 L 948 820', cls: 'pcb-pulse pcb-pulse-fast pcb-delay-1' },
-    { d: 'M 972 820 L 972 690', cls: 'pcb-pulse pcb-pulse-med pcb-delay-4' },
-    { d: 'M 968 968 L 968 1080', cls: 'pcb-pulse pcb-pulse-fast pcb-delay-2' },
-    // CPU -> QFP Izquierdo -> Borde izquierdo
-    { d: 'M 835 524 L 502 524', cls: 'pcb-pulse pcb-pulse-med' },
-    { d: 'M 502 556 L 835 556', cls: 'pcb-pulse pcb-pulse-med pcb-delay-3' },
-    { d: 'M 358 540 L 0 540', cls: 'pcb-pulse pcb-pulse-slow pcb-delay-1' },
-    // CPU -> QFP Derecho -> Borde derecho
-    { d: 'M 1085 524 L 1418 524', cls: 'pcb-pulse pcb-pulse-med pcb-delay-1' },
-    { d: 'M 1418 556 L 1085 556', cls: 'pcb-pulse pcb-pulse-med pcb-delay-4' },
-    { d: 'M 1562 540 L 1920 540', cls: 'pcb-pulse pcb-pulse-slow pcb-delay-2' },
-    // Arterias diagonales largas a 45° hacia las 4 esquinas
-    {
-      d: 'M 860 390 L 730 260 L 560 260 L 450 150 L 450 0',
-      cls: 'pcb-pulse pcb-pulse-long',
-      width: 2.4,
-    },
-    {
-      d: 'M 1060 390 L 1190 260 L 1360 260 L 1470 150 L 1470 0',
-      cls: 'pcb-pulse pcb-pulse-long pcb-delay-2',
-      width: 2.4,
-    },
-    {
-      d: 'M 860 690 L 730 820 L 560 820 L 450 930 L 450 1080',
-      cls: 'pcb-pulse pcb-pulse-long pcb-delay-3',
-      width: 2.4,
-    },
-    {
-      d: 'M 1060 690 L 1190 820 L 1360 820 L 1470 930 L 1470 1080',
-      cls: 'pcb-pulse pcb-pulse-long pcb-delay-1',
-      width: 2.4,
-    },
-    // Arterias horizontales-diagonales exteriores
-    {
-      d: 'M 835 456 L 690 456 L 560 326 L 340 326 L 220 206 L 0 206',
-      cls: 'pcb-pulse pcb-pulse-xl pcb-delay-4',
-    },
-    {
-      d: 'M 1085 456 L 1230 456 L 1360 326 L 1580 326 L 1700 206 L 1920 206',
-      cls: 'pcb-pulse pcb-pulse-xl pcb-delay-1',
-    },
-    {
-      d: 'M 835 624 L 690 624 L 560 754 L 340 754 L 220 874 L 0 874',
-      cls: 'pcb-pulse pcb-pulse-xl pcb-delay-2',
-    },
-    {
-      d: 'M 1085 624 L 1230 624 L 1360 754 L 1580 754 L 1700 874 L 1920 874',
-      cls: 'pcb-pulse pcb-pulse-xl pcb-delay-5',
-    },
-    // Retornos desde bordes hacia chips QFP
-    {
-      d: 'M 192 0 L 280 88 L 600 88 L 700 188 L 888 188',
-      cls: 'pcb-pulse pcb-pulse-long pcb-delay-5',
-    },
-    {
-      d: 'M 1728 1080 L 1640 992 L 1320 992 L 1220 892 L 1032 892',
-      cls: 'pcb-pulse pcb-pulse-long pcb-delay-3',
-    },
-    // Rayos adicionales rápidos en los márgenes laterales (junto a los chips de los lados)
-    {
-      d: 'M 358 492 L 240 492 L 188 440 L 0 440',
-      cls: 'pcb-pulse pcb-pulse-fast pcb-delay-2',
-    },
-    {
-      d: 'M 0 640 L 188 640 L 240 588 L 358 588',
-      cls: 'pcb-pulse pcb-pulse-fast pcb-delay-4',
-    },
-    {
-      d: 'M 1562 492 L 1680 492 L 1732 440 L 1920 440',
-      cls: 'pcb-pulse pcb-pulse-fast pcb-delay-1',
-    },
-    {
-      d: 'M 1920 640 L 1732 640 L 1680 588 L 1562 588',
-      cls: 'pcb-pulse pcb-pulse-fast pcb-delay-3',
-    },
-    {
-      d: 'M 430 468 L 430 370 L 320 260 L 140 260 L 80 320 L 0 320',
-      cls: 'pcb-pulse pcb-pulse-med pcb-delay-5',
-    },
-    {
-      d: 'M 0 760 L 80 760 L 140 820 L 320 820 L 430 710 L 430 612',
-      cls: 'pcb-pulse pcb-pulse-med pcb-delay-2',
-    },
-    {
-      d: 'M 1490 468 L 1490 370 L 1600 260 L 1780 260 L 1840 320 L 1920 320',
-      cls: 'pcb-pulse pcb-pulse-med pcb-delay-1',
-    },
-    {
-      d: 'M 1920 760 L 1840 760 L 1780 820 L 1600 820 L 1490 710 L 1490 612',
-      cls: 'pcb-pulse pcb-pulse-med pcb-delay-4',
-    },
-  ];
+      vw = nextW;
+      vh = nextH;
+      const isMobile = vw < 768;
+      dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.25 : 1.75);
 
-  // Matriz simétrica de pads de soldadura (vías metálicas) alrededor del procesador central
-  const cpuSideVias: Array<[number, number, boolean]> = [
-    // Columna izquierda exterior e interior
-    [762, 412, true],
-    [762, 456, false],
-    [762, 500, false],
-    [762, 540, true],
-    [762, 580, false],
-    [762, 624, false],
-    [762, 668, true],
-    [796, 434, false],
-    [796, 478, true],
-    [796, 520, false],
-    [796, 560, false],
-    [796, 602, true],
-    [796, 646, false],
-    // Columna derecha interior y exterior (espejo)
-    [1124, 434, false],
-    [1124, 478, true],
-    [1124, 520, false],
-    [1124, 560, false],
-    [1124, 602, true],
-    [1124, 646, false],
-    [1158, 412, true],
-    [1158, 456, false],
-    [1158, 500, false],
-    [1158, 540, true],
-    [1158, 580, false],
-    [1158, 624, false],
-    [1158, 668, true],
-    // Vías superiores e inferiores alrededor de los QFP
-    [834, 290, false],
-    [1086, 290, false],
-    [834, 790, false],
-    [1086, 790, false],
-    [600, 396, true],
-    [1320, 396, true],
-    [600, 684, true],
-    [1320, 684, true],
-    [320, 260, false],
-    [1600, 260, false],
-    [320, 820, false],
-    [1600, 820, false],
-  ];
+      canvas.width = Math.round(vw * dpr);
+      canvas.height = Math.round(vh * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  // Bloques VRM / inductores y condensadores SMD en las 4 esquinas y laterales
-  const smdBlocks: Array<{ x: number; y: number; w: number; h: number }> = [
-    // Columna VRM izquierda
-    { x: 64, y: 112, w: 62, h: 48 },
-    { x: 54, y: 236, w: 84, h: 52 },
-    { x: 68, y: 368, w: 58, h: 50 },
-    { x: 68, y: 664, w: 58, h: 50 },
-    { x: 54, y: 794, w: 84, h: 52 },
-    { x: 64, y: 920, w: 62, h: 48 },
-    // Columna VRM derecha (espejo)
-    { x: 1794, y: 112, w: 62, h: 48 },
-    { x: 1782, y: 236, w: 84, h: 52 },
-    { x: 1794, y: 368, w: 58, h: 50 },
-    { x: 1794, y: 664, w: 58, h: 50 },
-    { x: 1782, y: 794, w: 84, h: 52 },
-    { x: 1794, y: 920, w: 62, h: 48 },
-    // Inductores diagonales intermedios
-    { x: 300, y: 110, w: 72, h: 52 },
-    { x: 1548, y: 110, w: 72, h: 52 },
-    { x: 300, y: 918, w: 72, h: 52 },
-    { x: 1548, y: 918, w: 72, h: 52 },
-    { x: 632, y: 118, w: 56, h: 38 },
-    { x: 1232, y: 118, w: 56, h: 38 },
-    { x: 632, y: 924, w: 56, h: 38 },
-    { x: 1232, y: 924, w: 56, h: 38 },
-  ];
+      // Exactamente igual a preserveAspectRatio="xMidYMid slice" del SVG base
+      scale = Math.max(vw / BOARD_W, vh / BOARD_H);
+      ox = (vw - BOARD_W * scale) / 2;
+      oy = (vh - BOARD_H * scale) / 2;
 
-  // Condensadores cilíndricos / separadores de montaje
-  const cylindricalCaps: Array<[number, number, number]> = [
-    [216, 134, 24],
-    [1704, 134, 24],
-    [216, 946, 24],
-    [1704, 946, 24],
-    [664, 344, 17],
-    [1256, 344, 17],
-    [664, 736, 17],
-    [1256, 736, 17],
-  ];
+      const pad = 40;
+      visMinX = -ox / scale - pad;
+      visMaxX = (vw - ox) / scale + pad;
+      visMinY = -oy / scale - pad;
+      visMaxY = (vh - oy) / scale + pad;
+    };
 
-  // Filas de resistencias/condensadores micro-SMD
-  const microSmdRows: Array<[number, number, number]> = [
-    [705, 420, 6],
-    [705, 610, 6],
-    [1200, 420, 6],
-    [1200, 610, 6],
-    [820, 140, 5],
-    [1085, 140, 5],
-    [820, 880, 5],
-    [1085, 880, 5],
-  ];
+    const renderFrame = (timeSec: number) => {
+      ctx.clearRect(0, 0, vw, vh);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      const haloRgb = isDark ? '0, 214, 79' : '0, 178, 66';
+      const coreRgb = isDark ? '0, 214, 79' : '0, 170, 62';
+      const tipColor = isDark ? '#86efac' : '#00b844';
+
+      // 1. Rayos eléctricos lentos con estela suave (sin shadowBlur para 60 FPS constantes en móvil)
+      for (let i = 0; i < COMPILED_RAYS.length; i++) {
+        const ray = COMPILED_RAYS[i];
+
+        // Recorte estricto fuera de pantalla (en móvil omite ~55-65% de las rutas)
+        if (
+          ray.maxX < visMinX ||
+          ray.minX > visMaxX ||
+          ray.maxY < visMinY ||
+          ray.minY > visMaxY
+        ) {
+          continue;
+        }
+
+        const head = (timeSec * ray.speed + ray.phase) % ray.cycleLen;
+        const startDist = head > ray.tailLen ? head - ray.tailLen : 0;
+        const endDist = head < ray.totalLen ? head : ray.totalLen;
+        const activeLen = endDist - startDist;
+
+        if (activeLen <= 2) continue;
+
+        const fadeIn = head < 60 ? head / 60 : 1;
+        const rem = ray.totalLen - startDist;
+        const fadeOut = rem < 75 ? rem / 75 : 1;
+        const env = fadeIn * fadeOut;
+        if (env <= 0.02) continue;
+
+        const midDist = startDist + activeLen * 0.48;
+        const haloStart = startDist + activeLen * 0.22;
+
+        // Halo suave exterior (sin blur costoso)
+        ctx.strokeStyle = `rgba(${haloRgb}, ${(env * (isDark ? 0.2 : 0.16)).toFixed(3)})`;
+        ctx.lineWidth = Math.max(3, ray.width * 2.7 * scale);
+        strokePolylineSlice(ctx, ray, haloStart, endDist, scale, ox, oy);
+
+        // Cola trasera atenuada
+        ctx.strokeStyle = `rgba(${coreRgb}, ${(env * (isDark ? 0.34 : 0.28)).toFixed(3)})`;
+        ctx.lineWidth = Math.max(1.1, ray.width * 0.85 * scale);
+        strokePolylineSlice(ctx, ray, startDist, midDist, scale, ox, oy);
+
+        // Frente luminoso principal
+        ctx.strokeStyle = `rgba(${coreRgb}, ${(env * (isDark ? 0.88 : 0.78)).toFixed(3)})`;
+        ctx.lineWidth = Math.max(1.35, ray.width * scale);
+        const [tipX, tipY] = strokePolylineSlice(ctx, ray, midDist, endDist, scale, ox, oy);
+
+        // Punta chispeante
+        if (head < ray.totalLen) {
+          ctx.fillStyle = tipColor;
+          ctx.globalAlpha = env * (isDark ? 0.92 : 0.82);
+          ctx.beginPath();
+          ctx.arc(tipX, tipY, Math.max(1.5, 2.2 * scale), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+      }
+
+      // 2. Pulso suave en las vías metálicas visibles
+      for (let i = 0; i < GLOWING_VIAS.length; i++) {
+        const [vx, vy, offset] = GLOWING_VIAS[i];
+        if (vx < visMinX || vx > visMaxX || vy < visMinY || vy > visMaxY) continue;
+        const pulse = 0.32 + 0.68 * (0.5 + 0.5 * Math.sin(timeSec * 1.15 + offset));
+        const sx = ox + vx * scale;
+        const sy = oy + vy * scale;
+        ctx.fillStyle = `rgba(${coreRgb}, ${(pulse * (isDark ? 0.88 : 0.72)).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, Math.max(1.7, 2.7 * scale), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 3. Indicador de energía del procesador central
+      if (978 >= visMinX && 942 <= visMaxX && 540 >= visMinY && 540 <= visMaxY) {
+        const corePulse = 0.42 + 0.58 * (0.5 + 0.5 * Math.sin(timeSec * 1.1));
+        ctx.strokeStyle = `rgba(${coreRgb}, ${(corePulse * 0.92).toFixed(3)})`;
+        ctx.lineWidth = Math.max(1.6, 2.4 * scale);
+        ctx.beginPath();
+        ctx.moveTo(ox + 942 * scale, oy + 540 * scale);
+        ctx.lineTo(ox + 978 * scale, oy + 540 * scale);
+        ctx.stroke();
+      }
+    };
+
+    const tick = (ts: number) => {
+      if (!running) return;
+      if (lastTs === 0) lastTs = ts;
+      const dt = Math.min(0.05, Math.max(0, (ts - lastTs) / 1000));
+      lastTs = ts;
+      elapsed += dt;
+
+      renderFrame(elapsed);
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    const start = () => {
+      if (reducedMotionMq.matches || document.hidden || running) return;
+      running = true;
+      lastTs = 0;
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    const stop = () => {
+      running = false;
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    syncSize(true);
+    if (reducedMotionMq.matches) {
+      renderFrame(1.8);
+    } else {
+      start();
+    }
+
+    let resizeTimer = 0;
+    const onResize = () => {
+      if (resizeTimer) window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => {
+        syncSize(false);
+        if (reducedMotionMq.matches) renderFrame(1.8);
+      }, 120);
+    };
+
+    const onVisibility = () => {
+      if (document.hidden) {
+        stop();
+      } else if (!reducedMotionMq.matches) {
+        start();
+      }
+    };
+
+    const onThemeChange = (e: MediaQueryListEvent) => {
+      isDark = e.matches;
+      if (reducedMotionMq.matches) renderFrame(1.8);
+    };
+
+    const onMotionChange = (e: MediaQueryListEvent) => {
+      if (e.matches) {
+        stop();
+        renderFrame(1.8);
+      } else {
+        start();
+      }
+    };
+
+    window.addEventListener('resize', onResize, { passive: true });
+    document.addEventListener('visibilitychange', onVisibility);
+    darkMq.addEventListener('change', onThemeChange);
+    reducedMotionMq.addEventListener('change', onMotionChange);
+
+    return () => {
+      stop();
+      if (resizeTimer) window.clearTimeout(resizeTimer);
+      window.removeEventListener('resize', onResize);
+      document.removeEventListener('visibilitychange', onVisibility);
+      darkMq.removeEventListener('change', onThemeChange);
+      reducedMotionMq.removeEventListener('change', onMotionChange);
+    };
+  }, []);
 
   return (
     <div
       aria-hidden="true"
-      className="no-print pcb-backdrop-layer pointer-events-none fixed inset-0 z-0 overflow-hidden select-none"
+      className="no-print pcb-backdrop-layer pointer-events-none fixed inset-x-0 top-0 z-0 overflow-hidden select-none"
     >
+      {/* Capa 1: SVG 100% estático (se rasteriza una sola vez en GPU, cero costo por frame) */}
       <svg
         viewBox="0 0 1920 1080"
         preserveAspectRatio="xMidYMid slice"
         className="h-full w-full"
       >
         <defs>
-          {/* Gradiente radial de profundidad del sustrato PCB */}
           <radialGradient id="pcbSubstrateGrad" cx="50%" cy="50%" r="72%">
             <stop offset="0%" stopColor="var(--pcb-bg-center)" />
             <stop offset="100%" stopColor="var(--pcb-bg-edge)" />
           </radialGradient>
 
-          {/* Resplandor verde sutil debajo del procesador central */}
           <radialGradient id="pcbCpuAura" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="var(--pcb-pulse)" stopOpacity="0.24" />
-            <stop offset="55%" stopColor="var(--pcb-pulse)" stopOpacity="0.06" />
+            <stop offset="0%" stopColor="var(--pcb-pulse)" stopOpacity="0.16" />
+            <stop offset="55%" stopColor="var(--pcb-pulse)" stopOpacity="0.04" />
             <stop offset="100%" stopColor="var(--pcb-pulse)" stopOpacity="0" />
           </radialGradient>
-
-          {/* Reflejo metálico diagonal que recorre suavemente la placa */}
-          <linearGradient id="pcbSheenGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="var(--pcb-sheen)" stopOpacity="0" />
-            <stop offset="48%" stopColor="var(--pcb-sheen)" stopOpacity="0.14" />
-            <stop offset="52%" stopColor="var(--pcb-pulse)" stopOpacity="0.1" />
-            <stop offset="100%" stopColor="var(--pcb-sheen)" stopOpacity="0" />
-          </linearGradient>
-
-          {/* Patrón micro-retícula de máscara de soldadura */}
-          <pattern
-            id="pcbMicroGrid"
-            width="24"
-            height="24"
-            patternUnits="userSpaceOnUse"
-          >
-            <circle cx="12" cy="12" r="0.85" fill="var(--pcb-trace-fine)" />
-          </pattern>
-
-          {/* Filtro glow ligero exclusivamente para los pulsos eléctricos */}
-          <filter id="pcbPulseGlow" x="-20%" y="-20%" width="140%" height="140%">
-            <feGaussianBlur stdDeviation="3.2" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
         </defs>
 
-        {/* 1. Sustrato base de la placa madre */}
+        {/* Sustrato base */}
         <rect width="1920" height="1080" fill="url(#pcbSubstrateGrad)" />
-        <rect width="1920" height="1080" fill="url(#pcbMicroGrid)" opacity="0.65" />
 
-        {/* 2. Pistas grabadas de cobre a 45° */}
-        <g
+        {/* Todas las pistas grabadas de cobre a 45° en un solo trazado */}
+        <path
+          d={STATIC_TRACES_D}
           fill="none"
           stroke="var(--pcb-trace)"
           strokeWidth={1.8}
           strokeLinecap="round"
           strokeLinejoin="round"
-        >
-          {staticTracePaths.map((d, i) => (
-            <path key={i} d={d} />
-          ))}
-        </g>
-
-        {/* 3. Pulsos eléctricos vivos recorriendo las pistas a 45° */}
-        <g
-          fill="none"
-          stroke="var(--pcb-pulse)"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          filter="url(#pcbPulseGlow)"
-        >
-          {animatedSignalPulses.map((p, idx) => (
-            <path
-              key={idx}
-              d={p.d}
-              strokeWidth={p.width ?? 2}
-              className={p.cls}
-            />
-          ))}
-        </g>
-
-        {/* 4. Aura respirante bajo el procesador central */}
-        <ellipse
-          cx={960}
-          cy={540}
-          rx={270}
-          ry={290}
-          fill="url(#pcbCpuAura)"
-          className="pcb-core-breathe"
         />
 
-        {/* 5. Chips laterales e inductores VRM con paticas metálicas */}
+        {/* Aura estática sutil bajo el procesador central */}
+        <ellipse cx={960} cy={540} rx={260} ry={280} fill="url(#pcbCpuAura)" />
+
+        {/* Todas las 592 paticas metálicas (4 QFP + 20 chips laterales) en un solo trazado */}
+        <path d={ALL_PINS_D} fill="var(--pcb-pin)" />
+
+        {/* Cuerpos de los 20 chips laterales y periféricos */}
         <g>
-          {smdBlocks.map((b, idx) => (
-            <SideIcChip key={idx} x={b.x} y={b.y} w={b.w} h={b.h} />
+          {SIDE_CHIPS.map((b, idx) => (
+            <g key={idx}>
+              <rect
+                x={b.x + 3}
+                y={b.y + 4}
+                width={b.w}
+                height={b.h}
+                rx={6}
+                fill="var(--pcb-shadow)"
+              />
+              <rect
+                x={b.x}
+                y={b.y}
+                width={b.w}
+                height={b.h}
+                rx={5}
+                fill="var(--pcb-chip-body)"
+                stroke="var(--pcb-chip-border)"
+                strokeWidth={1.6}
+              />
+              <rect
+                x={b.x + 6}
+                y={b.y + 6}
+                width={b.w - 12}
+                height={b.h - 12}
+                rx={3}
+                fill="var(--pcb-chip-top)"
+                stroke="var(--pcb-chip-highlight)"
+                strokeWidth={0.85}
+                strokeOpacity={0.45}
+              />
+              <circle
+                cx={b.x + 12}
+                cy={b.y + 12}
+                r={2}
+                fill="var(--pcb-pin)"
+                opacity={0.7}
+              />
+            </g>
           ))}
         </g>
 
-        {/* 6. Condensadores cilíndricos / postes de montaje */}
+        {/* Condensadores cilíndricos */}
         <g>
-          {cylindricalCaps.map(([cx, cy, r], idx) => (
+          {CYLINDRICAL_CAPS.map(([cx, cy, r], idx) => (
             <g key={idx}>
               <circle cx={cx + 3} cy={cy + 4} r={r} fill="var(--pcb-shadow)" />
               <circle
@@ -706,78 +927,83 @@ export default function MotherboardBackdrop() {
           ))}
         </g>
 
-        {/* 7. Micro-resistencias y condensadores SMD */}
-        <g>
-          {microSmdRows.map(([rx, ry, count], rowIdx) =>
-            Array.from({ length: count }, (_, i) => {
-              const yPos = ry + i * 14;
-              return (
-                <g key={`${rowIdx}-${i}`}>
-                  <rect
-                    x={rx - 4}
-                    y={yPos}
-                    width={4}
-                    height={6}
-                    rx={1}
-                    fill="var(--pcb-pin)"
-                    opacity={0.65}
-                  />
-                  <rect
-                    x={rx}
-                    y={yPos}
-                    width={10}
-                    height={6}
-                    rx={1}
-                    fill="var(--pcb-chip-body)"
-                    stroke="var(--pcb-chip-border)"
-                    strokeWidth={0.8}
-                  />
-                  <rect
-                    x={rx + 10}
-                    y={yPos}
-                    width={4}
-                    height={6}
-                    rx={1}
-                    fill="var(--pcb-pin)"
-                    opacity={0.65}
-                  />
-                </g>
-              );
-            })
-          )}
-        </g>
+        {/* Micro-resistencias SMD (2 trazados agrupados) */}
+        <path d={MICRO_SMD_PATHS.padsD} fill="var(--pcb-pin)" opacity={0.65} />
+        <path
+          d={MICRO_SMD_PATHS.bodiesD}
+          fill="var(--pcb-chip-body)"
+          stroke="var(--pcb-chip-border)"
+          strokeWidth={0.8}
+        />
 
-        {/* 8. Matriz de pads de soldadura / vías metálicas */}
+        {/* Matriz de vías metálicas */}
         <g>
-          {cpuSideVias.map(([vx, vy, glowing], idx) => (
+          {CPU_SIDE_VIAS.map(([vx, vy], idx) => (
             <g key={idx}>
-              <circle
-                cx={vx}
-                cy={vy}
-                r={5.5}
-                fill="var(--pcb-via-ring)"
-                opacity={0.55}
-              />
-              <circle
-                cx={vx}
-                cy={vy}
-                r={2.8}
-                fill={glowing ? 'var(--pcb-pulse)' : 'var(--pcb-via-core)'}
-                className={glowing ? `pcb-via-pulse pcb-delay-${(idx % 5) + 1}` : undefined}
-              />
+              <circle cx={vx} cy={vy} r={5.5} fill="var(--pcb-via-ring)" opacity={0.55} />
+              <circle cx={vx} cy={vy} r={2.8} fill="var(--pcb-via-core)" />
             </g>
           ))}
         </g>
 
-        {/* 9. Cuatro microchips QFP satélite (Arriba, Abajo, Izquierda, Derecha) */}
-        <QfpChip cx={960} cy={186} size={132} pinsPerSide={12} labelLines={['US-MCU', 'LAB-01']} />
-        <QfpChip cx={960} cy={894} size={132} pinsPerSide={12} labelLines={['US-PWR', 'PMIC-4']} />
-        <QfpChip cx={430} cy={540} size={132} pinsPerSide={12} labelLines={['US-DSP', 'CORE-L']} />
-        <QfpChip cx={1490} cy={540} size={132} pinsPerSide={12} labelLines={['US-IO', 'CORE-R']} />
+        {/* Cuatro microchips QFP satélite */}
+        {QFP_CHIPS.map((chip, idx) => {
+          const half = chip.size / 2;
+          const x = chip.cx - half;
+          const y = chip.cy - half;
+          return (
+            <g key={idx}>
+              <rect
+                x={x + 4}
+                y={y + 6}
+                width={chip.size}
+                height={chip.size}
+                rx={10}
+                fill="var(--pcb-shadow)"
+              />
+              <rect
+                x={x}
+                y={y}
+                width={chip.size}
+                height={chip.size}
+                rx={9}
+                fill="var(--pcb-chip-body)"
+                stroke="var(--pcb-chip-border)"
+                strokeWidth={2}
+              />
+              <rect
+                x={x + 9}
+                y={y + 9}
+                width={chip.size - 18}
+                height={chip.size - 18}
+                rx={5}
+                fill="var(--pcb-chip-top)"
+                stroke="var(--pcb-chip-highlight)"
+                strokeWidth={1}
+                strokeOpacity={0.55}
+              />
+              <circle cx={x + 21} cy={y + 21} r={3.2} fill="var(--pcb-pin)" opacity={0.75} />
+              <g
+                fill="var(--pcb-pin)"
+                opacity={0.42}
+                fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                fontSize={8.5}
+                fontWeight={700}
+                textAnchor="middle"
+              >
+                <text x={chip.cx} y={chip.cy - 3}>
+                  {chip.labelLines[0]}
+                </text>
+                <text x={chip.cx} y={chip.cy + 10} fontSize={7}>
+                  {chip.labelLines[1]}
+                </text>
+              </g>
+            </g>
+          );
+        })}
 
-        {/* 10. Procesador / Socket Central (inspirado directamente en la imagen de referencia) */}
+        {/* Procesador / Socket Central */}
         <g>
-          {/* Sombra del socket */}
           <rect
             x={844}
             y={399}
@@ -786,7 +1012,6 @@ export default function MotherboardBackdrop() {
             rx={34}
             fill="var(--pcb-shadow)"
           />
-          {/* Marco exterior metálico biselado */}
           <rect
             x={838}
             y={392}
@@ -797,7 +1022,6 @@ export default function MotherboardBackdrop() {
             stroke="var(--pcb-chip-border)"
             strokeWidth={3}
           />
-          {/* Bisel metálico luminoso intermedio */}
           <rect
             x={856}
             y={410}
@@ -809,7 +1033,6 @@ export default function MotherboardBackdrop() {
             strokeWidth={3.2}
             strokeOpacity={0.78}
           />
-          {/* Cuerpo del disipador central */}
           <rect
             x={868}
             y={422}
@@ -820,7 +1043,6 @@ export default function MotherboardBackdrop() {
             stroke="var(--pcb-chip-border)"
             strokeWidth={2}
           />
-          {/* Panel interior elevado */}
           <rect
             x={892}
             y={448}
@@ -832,7 +1054,6 @@ export default function MotherboardBackdrop() {
             strokeWidth={1.4}
             strokeOpacity={0.45}
           />
-          {/* Ranuras dobles características del procesador central */}
           <rect
             x={934}
             y={512}
@@ -855,47 +1076,24 @@ export default function MotherboardBackdrop() {
             strokeWidth={1}
             strokeOpacity={0.45}
           />
-          {/* Micro-indicador de energía en el núcleo */}
-          <line
-            x1={942}
-            y1={540}
-            x2={978}
-            y2={540}
-            stroke="var(--pcb-pulse)"
-            strokeWidth={2.2}
-            strokeLinecap="round"
-            className="pcb-core-breathe"
-          />
-          {/* Tornillos / puntos de retención en las 4 esquinas del socket */}
           {[
             [882, 438],
             [1038, 438],
             [882, 642],
             [1038, 642],
           ].map(([sx, sy], idx) => (
-            <circle
-              key={idx}
-              cx={sx}
-              cy={sy}
-              r={3.2}
-              fill="var(--pcb-pin)"
-              opacity={0.7}
-            />
+            <circle key={idx} cx={sx} cy={sy} r={3.2} fill="var(--pcb-pin)" opacity={0.7} />
           ))}
         </g>
-
-        {/* 11. Reflejo metálico diagonal sutil en movimiento */}
-        <rect
-          x={-480}
-          y={0}
-          width={560}
-          height={1080}
-          fill="url(#pcbSheenGrad)"
-          className="pcb-sheen"
-        />
       </svg>
 
-      {/* Viñeta suave para que todas las tarjetas y textos mantengan máxima legibilidad */}
+      {/* Capa 2: Canvas 2D acelerado por hardware (60 FPS en móvil, rayos lentos y suaves) */}
+      <canvas
+        ref={canvasRef}
+        className="pcb-ray-canvas pointer-events-none absolute inset-0 h-full w-full"
+      />
+
+      {/* Viñeta suave estática */}
       <div className="pcb-vignette absolute inset-0" />
     </div>
   );
