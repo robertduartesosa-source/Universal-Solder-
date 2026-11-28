@@ -2,6 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
+import { useRouter } from 'next/navigation';
 import { apiFetch } from '@/lib/api-client';
 import type { UserProfile } from '@/types/snapfix';
 
@@ -18,6 +19,7 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
@@ -35,8 +37,52 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    void refreshUser();
-  }, [refreshUser]);
+    let active = true;
+
+    async function bootstrapSession() {
+      try {
+        const fbMod = await import('@/lib/firebase-client');
+        const pendingGoogle = await fbMod.consumePendingGoogleRedirect();
+        if (pendingGoogle && active) {
+          const { result, context } = pendingGoogle;
+          const loginRes = await apiFetch<{ user: UserProfile }>('/api/auth/login', {
+            method: 'POST',
+            body: JSON.stringify({
+              mode: 'google',
+              role: context.role,
+              email: result.email,
+              name: context.name || result.name,
+              phone: context.phone,
+              specialty: context.specialty,
+              avatarUrl: result.avatarUrl,
+              pinToken: context.pinToken,
+              masterPinToken: context.masterPinToken,
+              firebaseIdToken: result.idToken,
+            }),
+          });
+          if (active) {
+            setUser(loginRes.user);
+            setLoading(false);
+            if (context.nextPath) {
+              router.push(context.nextPath);
+            }
+          }
+          return;
+        }
+      } catch {
+        // Continúa cargando la sesión normal del servidor
+      }
+
+      if (active) {
+        await refreshUser();
+      }
+    }
+
+    void bootstrapSession();
+    return () => {
+      active = false;
+    };
+  }, [refreshUser, router]);
 
   const openAuthModal = useCallback((defaultTab: 'login' | 'register' = 'login') => {
     setModalTab(defaultTab);

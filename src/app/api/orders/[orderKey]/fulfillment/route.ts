@@ -19,7 +19,7 @@ const localAddressSchema = addressSchema.extend({
 const fulfillmentSchema = z.object({
   fulfillmentMethod: z.enum(['UPS_SHIPPING', 'LOCAL_PICKUP', 'OMAHA_DROPOFF']),
   customerName: z.string().min(2).optional(),
-  customerEmail: z.string().email().optional(),
+  customerEmail: z.string().trim().email().or(z.literal('')).optional(),
   customerPhone: z.string().optional(),
   shippingAddress: addressSchema.optional(),
   localPickup: z
@@ -69,9 +69,11 @@ export async function POST(
       );
     }
 
+    const sessionEmail = session.email.trim().toLowerCase();
     const isOwner =
       existing.userId === session.userId ||
-      existing.customerEmail.trim().toLowerCase() === session.email.trim().toLowerCase();
+      (Boolean(sessionEmail) &&
+        existing.customerEmail.trim().toLowerCase() === sessionEmail);
     if (!isStaffRole(session.role) && !isOwner) {
       return NextResponse.json(
         {

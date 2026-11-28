@@ -239,9 +239,11 @@ export async function POST(
     }
 
     // Acciones del cliente (CLIENT_ACCEPT / CLIENT_DECLINE)
+    const sessionEmail = session.email.trim().toLowerCase();
     const isOwner =
       existing.userId === session.userId ||
-      existing.customerEmail.trim().toLowerCase() === session.email.trim().toLowerCase();
+      (Boolean(sessionEmail) &&
+        existing.customerEmail.trim().toLowerCase() === sessionEmail);
     if (!isStaff && !isOwner) {
       return NextResponse.json(
         {

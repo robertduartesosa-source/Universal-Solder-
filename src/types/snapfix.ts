@@ -1,5 +1,7 @@
 export type UserRole = 'CLIENT' | 'TECHNICIAN' | 'MASTER_ADMIN' | 'ADMIN';
 
+export type AuthProviderType = 'email' | 'google' | 'phone' | 'anonymous';
+
 export type DeviceCategory =
   | 'CONSOLE'
   | 'LAPTOP'
@@ -35,7 +37,7 @@ export interface UserProfile {
   name: string;
   phone?: string;
   role: UserRole;
-  authProvider: 'email' | 'google';
+  authProvider: AuthProviderType;
   avatarUrl?: string;
   specialty?: string;
   isActive?: boolean;

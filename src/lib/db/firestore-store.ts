@@ -329,6 +329,31 @@ export class FirestoreRepository implements SnapFixRepository {
     return matches.find((u) => u.role === role) ?? null;
   }
 
+  async findUserByFirebaseUidAndRole(
+    firebaseUid: string,
+    role: UserRole
+  ): Promise<StoredUser | null> {
+    await this.ensureSeeded();
+    const target = firebaseUid.trim();
+    if (!target) return null;
+
+    if (hasAdminCredentials()) {
+      const snap = await getAdminDb()
+        .collection('users')
+        .where('firebaseUid', '==', target)
+        .get();
+      const matches = snap.docs.map((d) => d.data() as StoredUser);
+      return matches.find((u) => u.role === role) ?? null;
+    }
+
+    const db = getWebFirestoreDb();
+    const snap = await getDocs(
+      fsQuery(collection(db, 'users'), where('firebaseUid', '==', target))
+    );
+    const matches = snap.docs.map((d) => d.data() as StoredUser);
+    return matches.find((u) => u.role === role) ?? null;
+  }
+
   async findUserByPhoneAndRole(
     phone: string,
     role: UserRole,
@@ -392,7 +417,7 @@ export class FirestoreRepository implements SnapFixRepository {
       pinEncrypted: input.pinEncrypted,
       specialty: input.specialty?.trim(),
       isActive: input.isActive ?? true,
-      emailVerified: input.emailVerified ?? (input.authProvider === 'google'),
+      emailVerified: input.emailVerified ?? (input.authProvider !== 'email'),
       masterConfigured: input.masterConfigured,
       pinLastUpdatedAt: input.pinHash ? now : undefined,
       authProvider: input.authProvider,
@@ -430,6 +455,8 @@ export class FirestoreRepository implements SnapFixRepository {
         ? { masterConfigured: patch.masterConfigured }
         : {}),
       ...(patch.passwordHash !== undefined ? { passwordHash: patch.passwordHash } : {}),
+      ...(patch.authProvider !== undefined ? { authProvider: patch.authProvider } : {}),
+      ...(patch.avatarUrl !== undefined ? { avatarUrl: patch.avatarUrl } : {}),
     });
 
     if (hasAdminCredentials()) {

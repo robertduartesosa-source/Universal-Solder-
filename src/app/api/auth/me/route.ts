@@ -10,6 +10,7 @@ export async function GET() {
     user: {
       id: session.userId,
       email: session.email,
+      phone: session.phone,
       name: session.name,
       role: session.role,
       authProvider: session.authProvider,

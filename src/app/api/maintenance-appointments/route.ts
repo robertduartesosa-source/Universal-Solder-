@@ -94,9 +94,11 @@ export async function POST(request: Request) {
       );
     }
 
+    const sessionEmail = session.email.trim().toLowerCase();
     const isOwner =
       order.userId === session.userId ||
-      order.customerEmail.trim().toLowerCase() === session.email.trim().toLowerCase();
+      (Boolean(sessionEmail) &&
+        order.customerEmail.trim().toLowerCase() === sessionEmail);
     if (!isStaffRole(session.role) && !isOwner) {
       return NextResponse.json(
         {

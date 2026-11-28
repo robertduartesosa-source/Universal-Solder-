@@ -1,5 +1,6 @@
 import { isFirebaseAdminConfigured } from '@/lib/firebase-admin';
 import type {
+  AuthProviderType,
   CreateOrderPayload,
   DeviceCategory,
   FulfillmentMethod,
@@ -38,7 +39,7 @@ export interface CreateUserInput {
   isActive?: boolean;
   emailVerified?: boolean;
   masterConfigured?: boolean;
-  authProvider: 'email' | 'google';
+  authProvider: AuthProviderType;
   avatarUrl?: string;
 }
 
@@ -55,6 +56,8 @@ export interface UpdateUserPatch {
   emailVerified?: boolean;
   masterConfigured?: boolean;
   passwordHash?: string;
+  authProvider?: AuthProviderType;
+  avatarUrl?: string;
 }
 
 export interface UpdateStageInput {
@@ -283,6 +286,10 @@ export interface SnapFixRepository {
   findUserByEmail(email: string): Promise<StoredUser | null>;
   findUsersByEmail(email: string): Promise<StoredUser[]>;
   findUserByEmailAndRole(email: string, role: UserRole): Promise<StoredUser | null>;
+  findUserByFirebaseUidAndRole(
+    firebaseUid: string,
+    role: UserRole
+  ): Promise<StoredUser | null>;
   findUserByPhoneAndRole(
     phone: string,
     role: UserRole,

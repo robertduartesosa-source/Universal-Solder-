@@ -1,6 +1,11 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getCurrentSession, isStaffRole, isVerifiedMasterSession } from '@/lib/auth';
+import {
+  getCurrentSession,
+  isAutoVerifiedAuthProvider,
+  isStaffRole,
+  isVerifiedMasterSession,
+} from '@/lib/auth';
 import { getRepository } from '@/lib/db';
 import { getRequestLocale, st } from '@/lib/i18n-server';
 import { syncDueRecurringMaintenanceOrders } from '@/lib/recurring-maintenance';
@@ -69,7 +74,7 @@ function toOrderSummary(order: RepairOrder): RepairOrder {
 
 const createOrderSchema = z.object({
   customerName: z.string().min(2).optional(),
-  customerEmail: z.string().email().optional(),
+  customerEmail: z.string().trim().email().or(z.literal('')).optional(),
   customerPhone: z.string().optional(),
   fulfillmentMethod: z
     .enum(['UPS_SHIPPING', 'LOCAL_PICKUP', 'OMAHA_DROPOFF'])
@@ -211,7 +216,7 @@ export async function GET(request: Request) {
     const isStaff = isStaffRole(session.role);
     let orders = await repo.listOrders({
       userId: isStaff ? undefined : session.userId,
-      customerEmail: isStaff ? undefined : session.email,
+      customerEmail: isStaff ? undefined : session.email.trim() || undefined,
       stage,
       search,
       archivedMode: isStaff ? 'EXCLUDE_ARCHIVED' : 'INCLUDE_ALL',
@@ -264,7 +269,8 @@ export async function POST(request: Request) {
     if (
       !storedUser ||
       storedUser.isActive === false ||
-      (storedUser.authProvider !== 'google' && storedUser.emailVerified !== true)
+      (!isAutoVerifiedAuthProvider(storedUser.authProvider) &&
+        storedUser.emailVerified !== true)
     ) {
       return NextResponse.json(
         {
@@ -336,9 +342,12 @@ export async function POST(request: Request) {
     };
 
     const resolvedEmail =
-      parsed.data.customerEmail?.trim().toLowerCase() || storedUser.email;
+      parsed.data.customerEmail?.trim().toLowerCase() || storedUser.email?.trim().toLowerCase() || '';
     let ownerUserId = storedUser.id;
-    if (resolvedEmail !== storedUser.email.toLowerCase() || isStaffRole(storedUser.role)) {
+    if (
+      resolvedEmail &&
+      (resolvedEmail !== (storedUser.email || '').toLowerCase() || isStaffRole(storedUser.role))
+    ) {
       const matchedClient = await repo.findUserByEmailAndRole(resolvedEmail, 'CLIENT');
       if (matchedClient) {
         ownerUserId = matchedClient.id;

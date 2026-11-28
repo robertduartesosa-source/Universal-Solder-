@@ -1711,22 +1711,31 @@ export default function MasterAdminPage() {
                     >
                       {active ? t('Activo', 'Active') : t('Suspendido', 'Suspended')}
                     </span>
-                    {!tech.email?.trim() ? (
+                    {!tech.email?.trim() && !tech.phone?.trim() && !tech.firebaseUid ? (
                       <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
                         {t('Pendiente de crear usuario', 'Pending account setup')}
                       </span>
                     ) : (
-                      <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
-                        {t('Correo verificado', 'Email verified')}
+                      <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold uppercase text-slate-700">
+                        {tech.authProvider === 'google'
+                          ? 'Google'
+                          : tech.authProvider === 'phone'
+                            ? t('Teléfono', 'Phone')
+                            : tech.authProvider === 'anonymous'
+                              ? t('Anónimo', 'Anonymous')
+                              : t('Correo verificado', 'Email verified')}
                       </span>
                     )}
                   </div>
                   <p className="text-xs text-slate-500">
-                    {t('Correo:', 'Email:')}{' '}
                     {tech.email?.trim()
-                      ? tech.email
-                      : t('Sin vincular aún', 'Not linked yet')}
-                    {tech.phone ? ` · ${tech.phone}` : ''}
+                      ? `${t('Correo:', 'Email:')} ${tech.email}`
+                      : tech.phone?.trim()
+                        ? `${t('Teléfono:', 'Phone:')} ${tech.phone}`
+                        : tech.authProvider === 'anonymous'
+                          ? t('Acceso anónimo vinculado', 'Anonymous access linked')
+                          : `${t('Correo:', 'Email:')} ${t('Sin vincular aún', 'Not linked yet')}`}
+                    {tech.email?.trim() && tech.phone ? ` · ${tech.phone}` : ''}
                     {tech.specialty ? ` · ${tech.specialty}` : ''}
                   </p>
 
@@ -1931,8 +1940,12 @@ export default function MasterAdminPage() {
                       </span>
                     </div>
                     <p className="text-xs text-slate-500">
-                      {client.email}
-                      {client.phone ? ` · ${client.phone}` : ''}
+                      {client.email?.trim()
+                        ? client.email
+                        : client.phone?.trim()
+                          ? client.phone
+                          : t('Acceso anónimo', 'Anonymous access')}
+                      {client.email?.trim() && client.phone ? ` · ${client.phone}` : ''}
                     </p>
                   </div>
 

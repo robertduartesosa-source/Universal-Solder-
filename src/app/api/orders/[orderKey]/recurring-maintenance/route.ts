@@ -66,9 +66,11 @@ export async function PATCH(
       );
     }
 
+    const sessionEmail = session.email.trim().toLowerCase();
     const isOwner =
       existing.userId === session.userId ||
-      existing.customerEmail.trim().toLowerCase() === session.email.trim().toLowerCase();
+      (Boolean(sessionEmail) &&
+        existing.customerEmail.trim().toLowerCase() === sessionEmail);
     if (!isStaffRole(session.role) && !isOwner) {
       return NextResponse.json(
         {

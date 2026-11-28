@@ -281,6 +281,23 @@ export class CachedRepository implements SnapFixRepository {
     return matches.find((u) => u.role === role) ?? null;
   }
 
+  async findUserByFirebaseUidAndRole(
+    firebaseUid: string,
+    role: UserRole
+  ): Promise<StoredUser | null> {
+    const target = firebaseUid.trim();
+    if (!target) return null;
+    const now = Date.now();
+    if (this.allUsersCache && this.allUsersCache.expiresAt > now) {
+      return (
+        this.allUsersCache.list.find(
+          (u) => u.role === role && u.firebaseUid?.trim() === target
+        ) ?? null
+      );
+    }
+    return this.inner.findUserByFirebaseUidAndRole(firebaseUid, role);
+  }
+
   async findUserByPhoneAndRole(
     phone: string,
     role: UserRole,

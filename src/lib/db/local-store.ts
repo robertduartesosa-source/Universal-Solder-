@@ -180,6 +180,18 @@ export class LocalJsonRepository implements SnapFixRepository {
     return matches.find((u) => u.role === role) ?? null;
   }
 
+  async findUserByFirebaseUidAndRole(
+    firebaseUid: string,
+    role: UserRole
+  ): Promise<StoredUser | null> {
+    const target = firebaseUid.trim();
+    if (!target) return null;
+    const db = readDb();
+    return (
+      db.users.find((u) => u.role === role && u.firebaseUid?.trim() === target) ?? null
+    );
+  }
+
   async findUserByPhoneAndRole(
     phone: string,
     role: UserRole,
@@ -225,7 +237,7 @@ export class LocalJsonRepository implements SnapFixRepository {
       pinEncrypted: input.pinEncrypted,
       specialty: input.specialty?.trim(),
       isActive: input.isActive ?? true,
-      emailVerified: input.emailVerified ?? (input.authProvider === 'google'),
+      emailVerified: input.emailVerified ?? (input.authProvider !== 'email'),
       masterConfigured: input.masterConfigured,
       pinLastUpdatedAt: input.pinHash ? now : undefined,
       authProvider: input.authProvider,
@@ -261,6 +273,8 @@ export class LocalJsonRepository implements SnapFixRepository {
         ? { masterConfigured: patch.masterConfigured }
         : {}),
       ...(patch.passwordHash !== undefined ? { passwordHash: patch.passwordHash } : {}),
+      ...(patch.authProvider !== undefined ? { authProvider: patch.authProvider } : {}),
+      ...(patch.avatarUrl !== undefined ? { avatarUrl: patch.avatarUrl } : {}),
     };
 
     db.users[index] = updated;

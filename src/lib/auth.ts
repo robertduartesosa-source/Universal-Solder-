@@ -1,10 +1,21 @@
 import { SignJWT, jwtVerify } from 'jose';
 import { cookies } from 'next/headers';
 import { getRepository } from '@/lib/db';
-import type { UserProfile, UserRole } from '@/types/snapfix';
+import type { AuthProviderType, UserProfile, UserRole } from '@/types/snapfix';
 
 export const SESSION_COOKIE_NAME = 'snapfix_session';
 export const PENDING_REG_COOKIE_NAME = 'snapfix_pending_reg';
+
+export function isAutoVerifiedAuthProvider(provider?: string | null): boolean {
+  return provider === 'google' || provider === 'phone' || provider === 'anonymous';
+}
+
+export function normalizeAuthProvider(provider?: unknown): AuthProviderType {
+  if (provider === 'google' || provider === 'phone' || provider === 'anonymous') {
+    return provider;
+  }
+  return 'email';
+}
 
 function getJwtSecret(): Uint8Array {
   const secret =
@@ -15,9 +26,10 @@ function getJwtSecret(): Uint8Array {
 export interface SessionPayload {
   userId: string;
   email: string;
+  phone?: string;
   name: string;
   role: UserRole;
-  authProvider: 'email' | 'google';
+  authProvider: AuthProviderType;
   emailVerified: boolean;
 }
 
@@ -47,14 +59,15 @@ export interface MasterPinGatePayload {
 export async function signSessionToken(user: UserProfile): Promise<string> {
   const emailVerified =
     user.role === 'ADMIN' ||
-    user.authProvider === 'google' ||
+    isAutoVerifiedAuthProvider(user.authProvider) ||
     (user.role === 'TECHNICIAN' ? user.emailVerified !== false : Boolean(user.emailVerified));
   return new SignJWT({
     userId: user.id,
-    email: user.email,
+    email: user.email || '',
+    phone: user.phone || undefined,
     name: user.name,
     role: user.role,
-    authProvider: user.authProvider,
+    authProvider: normalizeAuthProvider(user.authProvider),
     emailVerified,
   })
     .setProtectedHeader({ alg: 'HS256' })
@@ -130,9 +143,10 @@ export async function verifySessionToken(token: string): Promise<SessionPayload 
     return {
       userId: payload.userId,
       email: payload.email,
+      phone: typeof payload.phone === 'string' ? payload.phone : undefined,
       name: payload.name,
       role: payload.role as UserRole,
-      authProvider: payload.authProvider === 'google' ? 'google' : 'email',
+      authProvider: normalizeAuthProvider(payload.authProvider),
       emailVerified: Boolean(payload.emailVerified),
     };
   } catch {
@@ -226,17 +240,18 @@ export async function getCurrentSession(): Promise<SessionPayload | null> {
     }
     const emailVerified =
       dbUser.role === 'ADMIN' ||
-      dbUser.authProvider === 'google' ||
+      isAutoVerifiedAuthProvider(dbUser.authProvider) ||
       (dbUser.role === 'TECHNICIAN'
         ? dbUser.emailVerified !== false
         : Boolean(dbUser.emailVerified));
 
     return {
       userId: dbUser.id,
-      email: dbUser.email,
+      email: dbUser.email || '',
+      phone: dbUser.phone,
       name: dbUser.name,
       role: dbUser.role,
-      authProvider: dbUser.authProvider,
+      authProvider: normalizeAuthProvider(dbUser.authProvider),
       emailVerified,
     };
   } catch {

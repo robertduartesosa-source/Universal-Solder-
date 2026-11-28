@@ -84,7 +84,11 @@ export async function POST(request: Request) {
           );
         }
 
-        const hasAccount = Boolean(tech.email && tech.email.trim());
+        const hasAccount = Boolean(
+          (tech.email && tech.email.trim()) ||
+            (tech.phone && tech.phone.trim()) ||
+            tech.firebaseUid
+        );
         const pinToken = await signTechPinGateToken({
           id: tech.id,
           email: hasAccount ? tech.email : null,

@@ -55,9 +55,11 @@ export async function POST(
     }
 
     const isStaff = isStaffRole(session.role);
+    const sessionEmail = session.email.trim().toLowerCase();
     const isOwner =
       existing.userId === session.userId ||
-      existing.customerEmail.trim().toLowerCase() === session.email.trim().toLowerCase();
+      (Boolean(sessionEmail) &&
+        existing.customerEmail.trim().toLowerCase() === sessionEmail);
 
     if (!isStaff && !isOwner) {
       return NextResponse.json(

@@ -53,11 +53,13 @@ function ClientDashboardContent() {
     async function verifyClientEmailAccess() {
       if (authLoading) return;
 
-      // Si no hay usuario, es staff, es cuenta Google o el servidor ya confirmó emailVerified: 0ms
+      // Si no hay usuario, es staff, es cuenta Google/Teléfono/Anónima o el servidor ya confirmó emailVerified: 0ms
       if (
         !user ||
         user.role !== 'CLIENT' ||
         user.authProvider === 'google' ||
+        user.authProvider === 'phone' ||
+        user.authProvider === 'anonymous' ||
         user.emailVerified !== false
       ) {
         if (active) {
@@ -74,7 +76,11 @@ function ClientDashboardContent() {
         const fbStatus = await reloadFirebaseEmailVerification();
         if (!active) return;
 
-        if (fbStatus.hasUser && !fbStatus.isGoogleProvider && !fbStatus.emailVerified) {
+        if (
+          fbStatus.hasUser &&
+          !fbStatus.isAutoVerifiedProvider &&
+          !fbStatus.emailVerified
+        ) {
           setUnverifiedEmail(fbStatus.email || user.email || '');
           setCheckingEmailStatus(false);
           return;

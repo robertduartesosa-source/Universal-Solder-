@@ -24,14 +24,13 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api-client';
 import {
-  isFirebaseClientConfigured,
   sendFirebasePasswordReset,
   signInWithFirebaseEmail,
-  signInWithGooglePopup,
 } from '@/lib/firebase-client';
 import { useAuth } from '@/components/AuthProvider';
 import { useLanguage } from '@/components/LanguageProvider';
 import EmailVerificationGate from '@/components/EmailVerificationGate';
+import FirebaseAuthProvidersBar from '@/components/FirebaseAuthProvidersBar';
 import type { UserProfile } from '@/types/snapfix';
 
 type FlowStep =
@@ -315,42 +314,6 @@ function WelcomeAuthContent() {
         return;
       }
       setError(msg);
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  async function handleClientGoogle() {
-    setSubmitting(true);
-    setError(null);
-    try {
-      if (!isFirebaseClientConfigured) {
-        throw new Error(
-          t(
-            'El acceso con Google no está disponible en este momento.',
-            'Google sign-in is currently unavailable.'
-          )
-        );
-      }
-      const googleUser = await signInWithGooglePopup();
-      await apiFetch<{ user: UserProfile }>('/api/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({
-          mode: 'google',
-          email: googleUser.email,
-          name: googleUser.name,
-          avatarUrl: googleUser.avatarUrl,
-          firebaseIdToken: googleUser.idToken,
-        }),
-      });
-      await refreshUser();
-      router.push(clientRedirectTarget);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : t('No se pudo conectar con Google.', 'Could not sign in with Google.')
-      );
     } finally {
       setSubmitting(false);
     }
@@ -933,32 +896,21 @@ function WelcomeAuthContent() {
             </form>
           ) : (
             <>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={handleClientGoogle}
-                className="mt-4 flex w-full items-center justify-center gap-2.5 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-800 transition hover:border-slate-300 hover:bg-slate-50 disabled:opacity-60"
-              >
-                <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
-                  <path
-                    fill="#4285F4"
-                    d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
-                  />
-                  <path
-                    fill="#34A853"
-                    d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"
-                  />
-                  <path
-                    fill="#FBBC05"
-                    d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"
-                  />
-                  <path
-                    fill="#EA4335"
-                    d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"
-                  />
-                </svg>
-                {t('Continuar con Google', 'Continue with Google')}
-              </button>
+              <div className="mt-4">
+                <FirebaseAuthProvidersBar
+                  role="CLIENT"
+                  intent={clientTab}
+                  prefillName={clientName}
+                  prefillPhone={clientPhone}
+                  redirectNextPath={clientRedirectTarget}
+                  disabled={submitting}
+                  onAuthenticated={async () => {
+                    await refreshUser();
+                    router.push(clientRedirectTarget);
+                  }}
+                  onError={setError}
+                />
+              </div>
 
               <div className="my-4 flex items-center gap-3">
                 <div className="h-px flex-1 bg-slate-200" />
@@ -1371,7 +1323,31 @@ function WelcomeAuthContent() {
               </button>
             </form>
           ) : (
-            <form onSubmit={handleMasterAuthSubmit} className="mt-5 space-y-3.5">
+            <div className="mt-5">
+              <FirebaseAuthProvidersBar
+                role="MASTER_ADMIN"
+                intent={masterGate.masterConfigured ? 'login' : 'register'}
+                masterPinToken={masterGate.masterPinToken}
+                allowAnonymous={false}
+                prefillName={masterNameInput}
+                redirectNextPath="/master-admin"
+                disabled={submitting}
+                onAuthenticated={async () => {
+                  await refreshUser();
+                  router.push('/master-admin');
+                }}
+                onError={setError}
+              />
+
+              <div className="my-4 flex items-center gap-3">
+                <div className="h-px flex-1 bg-slate-200" />
+                <span className="text-xs text-slate-400">
+                  {t('o con tu correo principal', 'or with primary email')}
+                </span>
+                <div className="h-px flex-1 bg-slate-200" />
+              </div>
+
+              <form onSubmit={handleMasterAuthSubmit} className="space-y-3.5">
               {!masterGate.masterConfigured && (
                 <div>
                   <label className="mb-1 block text-xs font-bold text-slate-700">
@@ -1513,7 +1489,8 @@ function WelcomeAuthContent() {
                     ? t('Entrar al Portal Admin Máster', 'Enter Master Admin Portal')
                     : t('Guardar y Enviar PIN de Verificación', 'Save & Send Verification PIN')}
               </button>
-            </form>
+              </form>
+            </div>
           )}
         </div>
       )}
@@ -1675,7 +1652,32 @@ function WelcomeAuthContent() {
               </button>
             </form>
           ) : (
-            <form onSubmit={handleTechAuthSubmit} className="mt-5 space-y-3.5">
+            <div className="mt-5">
+              <FirebaseAuthProvidersBar
+                role="TECHNICIAN"
+                intent={techTab}
+                pinToken={verifiedTech.pinToken}
+                prefillName={techName || verifiedTech.technician?.name || ''}
+                prefillPhone={techPhone || verifiedTech.technician?.phone || ''}
+                prefillSpecialty={techSpecialty || verifiedTech.technician?.specialty || ''}
+                redirectNextPath="/admin"
+                disabled={submitting}
+                onAuthenticated={async () => {
+                  await refreshUser();
+                  router.push('/admin');
+                }}
+                onError={setError}
+              />
+
+              <div className="my-4 flex items-center gap-3">
+                <div className="h-px flex-1 bg-slate-200" />
+                <span className="text-xs text-slate-400">
+                  {t('o con correo y contraseña', 'or with email & password')}
+                </span>
+                <div className="h-px flex-1 bg-slate-200" />
+              </div>
+
+              <form onSubmit={handleTechAuthSubmit} className="space-y-3.5">
               {techTab === 'register' && (
                 <>
                   <div>
@@ -1808,7 +1810,8 @@ function WelcomeAuthContent() {
                     ? t('Entrar al Portal de Técnico', 'Enter Technician Portal')
                     : t('Crear Cuenta y Recibir PIN', 'Create Account & Get PIN')}
               </button>
-            </form>
+              </form>
+            </div>
           )}
         </div>
       )}

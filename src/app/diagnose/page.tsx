@@ -13,7 +13,10 @@ export default function DiagnosePage() {
 
   const isVerifiedUser =
     Boolean(user) &&
-    (user?.authProvider === 'google' || user?.emailVerified === true);
+    (user?.authProvider === 'google' ||
+      user?.authProvider === 'phone' ||
+      user?.authProvider === 'anonymous' ||
+      user?.emailVerified === true);
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">

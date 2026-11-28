@@ -444,7 +444,7 @@ export default function DeviceCaptureWizard() {
         body: JSON.stringify({
           pendingEvaluation: true,
           customerName: customerName || user?.name,
-          customerEmail: customerEmail || user?.email,
+          customerEmail: (customerEmail || user?.email || '').trim() || undefined,
           customerPhone: customerPhone || user?.phone || undefined,
           device: {
             category,
@@ -531,7 +531,7 @@ export default function DeviceCaptureWizard() {
           body: JSON.stringify({
             fulfillmentMethod,
             customerName,
-            customerEmail,
+            customerEmail: customerEmail.trim() || undefined,
             customerPhone: customerPhone || undefined,
             shippingAddress:
               fulfillmentMethod === 'UPS_SHIPPING'
@@ -1319,11 +1319,13 @@ export default function DeviceCaptureWizard() {
                   </div>
                   <div>
                     <label className="mb-1 block text-xs font-bold text-slate-700">
-                      {t('Correo electrónico *', 'Email address *')}
+                      {customerPhone.trim()
+                        ? t('Correo electrónico (opcional)', 'Email address (optional)')
+                        : t('Correo electrónico *', 'Email address *')}
                     </label>
                     <input
                       type="email"
-                      required
+                      required={!customerPhone.trim()}
                       value={customerEmail}
                       onChange={(e) => setCustomerEmail(e.target.value)}
                       className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-snap-green focus:ring-2 focus:ring-snap-green/20"
