@@ -32,6 +32,7 @@ import { useAuth } from '@/components/AuthProvider';
 import { useLanguage } from '@/components/LanguageProvider';
 import EmailVerificationGate from '@/components/EmailVerificationGate';
 import FirebaseAuthProvidersBar from '@/components/FirebaseAuthProvidersBar';
+import WarrantySeal90Days from '@/components/WarrantySeal90Days';
 import type { UserProfile } from '@/types/snapfix';
 
 type FlowStep =
@@ -736,6 +737,9 @@ function WelcomeAuthContent() {
               </div>
             </button>
           </div>
+
+          {/* Sello oficial de 90 días de garantía */}
+          <WarrantySeal90Days />
         </div>
       )}
 
