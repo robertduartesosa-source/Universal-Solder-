@@ -23,10 +23,14 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     title: 'UniversSolder',
-    statusBarStyle: 'black-translucent',
+    statusBarStyle: 'default',
+  },
+  formatDetection: {
+    telephone: false,
   },
   other: {
     google: 'notranslate',
+    'mobile-web-app-capable': 'yes',
   },
   icons: {
     icon: [
@@ -40,6 +44,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
+  viewportFit: 'cover',
   themeColor: [
     { media: '(prefers-color-scheme: light)', color: '#FFFFFF' },
     { media: '(prefers-color-scheme: dark)', color: '#090D16' },
@@ -60,7 +65,7 @@ export default function RootLayout({
             <AppInstallBridge />
             <GlobalBarcodeScannerListener />
             <Navbar />
-            <main className="relative z-10 mx-auto max-w-6xl px-4 pb-24 pt-6 sm:px-6 md:pb-16 md:pt-8">
+            <main className="mobile-app-main relative z-10 mx-auto max-w-6xl px-3.5 pb-24 pt-4 sm:px-6 md:pb-16 md:pt-8">
               {children}
             </main>
           </AuthProvider>
