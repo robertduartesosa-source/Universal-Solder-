@@ -44,29 +44,11 @@ export async function GET(
       );
     }
 
-    // Las órdenes archivadas/recibidas desaparecen de las colas activas, pero al escanear
-    // el código de barras o ingresar su número de orden siempre muestran toda su información.
-    // Para órdenes activas (no archivadas) en modo taller sin escaneo de garantía,
-    // se mantiene la exclusividad por técnico.
-    if (workshopMode && !warrantyScan && !order.archived) {
-      const session = await getCurrentSession();
-      if (
-        session?.role === 'TECHNICIAN' &&
-        order.assignedTechnicianId &&
-        order.assignedTechnicianId !== session.userId
-      ) {
-        return NextResponse.json(
-          {
-            error: st(
-              locale,
-              'Esta orden ya fue reclamada o asignada a otro técnico.',
-              'This order has already been claimed or assigned to another technician.'
-            ),
-          },
-          { status: 403 }
-        );
-      }
-    }
+    // Todos los técnicos y administradores pueden consultar cualquier orden (activa o archivada,
+    // propia o asignada a otro técnico) al buscar su número o escanear su código para ayudar
+    // a clientes que llamen preguntando por el estado. Los permisos de edición siguen restringidos
+    // exclusivamente al técnico asignado o al Admin Máster en cada ruta de modificación.
+    void workshopMode;
 
     // Sincronización delta: si el cliente ya tiene esta versión exacta, devuelve <80 bytes
     // en lugar de retransmitir fotos base64 pesadas en cada refresco silencioso.

@@ -32,6 +32,7 @@ import DeliveryPaymentTechnicianControl from '@/components/DeliveryPaymentTechni
 import FinalRepairSummaryControl from '@/components/FinalRepairSummaryControl';
 import LocalPickupTechnicianControl from '@/components/LocalPickupTechnicianControl';
 import MaintenanceAlertControl from '@/components/MaintenanceAlertControl';
+import OrderHistoryAndCommentsPanel from '@/components/OrderHistoryAndCommentsPanel';
 import OrderPinActionModal from '@/components/OrderPinActionModal';
 import OrderReceiptAndWarranty from '@/components/OrderReceiptAndWarranty';
 import RepairPhotosTechnicianControl from '@/components/RepairPhotosTechnicianControl';
@@ -1692,6 +1693,17 @@ export default function MasterGlobalOrdersPanel({
                   onOrderUpdated={replaceOrder}
                 />
               )}
+
+              {/* 5C. Historial completo y comentarios extras */}
+              <OrderHistoryAndCommentsPanel
+                order={selectedOrder}
+                onOrderUpdated={(updated, message) => {
+                  replaceOrder(updated);
+                  if (message) {
+                    setFeedback({ type: 'success', text: message });
+                  }
+                }}
+              />
 
               {/* 6. Código de barras de orden (y garantía solo cuando aplica) + Resumen técnico */}
               <div className="space-y-4 border-t border-slate-100 pt-4">

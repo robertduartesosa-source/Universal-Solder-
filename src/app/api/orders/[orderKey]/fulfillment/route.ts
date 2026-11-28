@@ -85,6 +85,24 @@ export async function POST(
       );
     }
 
+    if (
+      session.role === 'TECHNICIAN' &&
+      !isOwner &&
+      existing.assignedTechnicianId &&
+      existing.assignedTechnicianId !== session.userId
+    ) {
+      return NextResponse.json(
+        {
+          error: st(
+            locale,
+            'No puedes modificar esta orden porque está asignada a otro técnico.',
+            'You cannot modify this order because it is assigned to another technician.'
+          ),
+        },
+        { status: 403 }
+      );
+    }
+
     const blockReason = getFulfillmentChangeBlockReason(existing, locale);
     if (blockReason) {
       return NextResponse.json({ error: blockReason }, { status: 400 });

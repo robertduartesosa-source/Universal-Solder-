@@ -69,6 +69,14 @@ export interface UpdateStageInput {
   technicianNotes?: string;
 }
 
+export interface AddOrderHistoryCommentInput {
+  orderKey: string;
+  comment: string;
+  actorId?: string;
+  actorName: string;
+  actorRole: UserRole;
+}
+
 export interface UpdateOrderWarrantyInput {
   orderKey: string;
   durationDays: number;
@@ -319,6 +327,10 @@ export interface SnapFixRepository {
   }): Promise<RepairOrder>;
 
   updateOrderStage(input: UpdateStageInput): Promise<RepairOrder | null>;
+
+  addOrderHistoryComment(
+    input: AddOrderHistoryCommentInput
+  ): Promise<RepairOrder | null>;
 
   updateOrderDetails(input: UpdateOrderDetailsInput): Promise<RepairOrder | null>;
 

@@ -52,6 +52,7 @@ import type {
   WorkshopAddress,
 } from '@/types/snapfix';
 import type {
+  AddOrderHistoryCommentInput,
   ConfirmOrderDeliveryInput,
   ConfirmOrderFulfillmentInput,
   CreateMaintenanceAppointmentInput,
@@ -2123,6 +2124,43 @@ export class LocalJsonRepository implements SnapFixRepository {
       note: cleaned
         ? `Cliente registró número de rastreo UPS (${cleaned}). Paquete enviado hacia el taller UniversSolder.`
         : `Número de rastreo UPS restablecido por ${input.actorName}. El cliente puede actualizar el envío o cambiar el método de entrega.`,
+      actorId: input.actorId,
+      actorName: input.actorName,
+      actorRole: input.actorRole,
+      scannedVia: 'MANUAL',
+      createdAt: now,
+    });
+
+    db.orders[index] = order;
+    writeDb(db);
+    return order;
+  }
+
+  async addOrderHistoryComment(
+    input: AddOrderHistoryCommentInput
+  ): Promise<RepairOrder | null> {
+    const db = readDb();
+    const normalized = normalizeOrderKey(input.orderKey);
+    const index = db.orders.findIndex(
+      (o) =>
+        normalizeOrderKey(o.orderNumber) === normalized ||
+        normalizeOrderKey(o.barcodeId) === normalized
+    );
+    if (index === -1) return null;
+
+    const order = db.orders[index];
+    const trimmed = input.comment.trim();
+    if (!trimmed) return order;
+
+    const now = new Date().toISOString();
+    order.updatedAt = now;
+    order.statusHistory.push({
+      id: `evt_${crypto.randomBytes(6).toString('hex')}`,
+      orderNumber: order.orderNumber,
+      barcodeId: order.barcodeId,
+      stage: order.currentStage,
+      note: trimmed,
+      isExtraComment: true,
       actorId: input.actorId,
       actorName: input.actorName,
       actorRole: input.actorRole,

@@ -190,6 +190,23 @@ export async function DELETE(
       );
     }
 
+    if (
+      session.role === 'TECHNICIAN' &&
+      existing.assignedTechnicianId &&
+      existing.assignedTechnicianId !== session.userId
+    ) {
+      return NextResponse.json(
+        {
+          error: st(
+            locale,
+            'No puedes modificar esta orden porque está asignada a otro técnico.',
+            'You cannot modify this order because it is assigned to another technician.'
+          ),
+        },
+        { status: 403 }
+      );
+    }
+
     const updated = await repo.updateOrderMaintenance({
       orderKey: existing.orderNumber,
       enabled: false,

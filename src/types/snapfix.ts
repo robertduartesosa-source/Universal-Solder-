@@ -115,6 +115,8 @@ export interface OrderStatusEvent {
   barcodeId: string;
   stage: OrderStage;
   note: string;
+  /** Marca comentarios extras añadidos al historial (ej. consultas de otros técnicos o notas internas) */
+  isExtraComment?: boolean;
   actorId?: string;
   actorName: string;
   actorRole: UserRole;

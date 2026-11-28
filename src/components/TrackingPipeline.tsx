@@ -210,7 +210,10 @@ export default function TrackingPipeline({
             const isCompleted = isDeliveredFinalized || idx < currentIndex;
             const isCurrent = !isDeliveredFinalized && idx === currentIndex;
             const stageEvents = order.statusHistory.filter(
-              (e) => e.stage === stage.key && !isInternalAssignmentNote(e.note)
+              (e) =>
+                e.stage === stage.key &&
+                !e.isExtraComment &&
+                !isInternalAssignmentNote(e.note)
             );
             const latestEvent = stageEvents[stageEvents.length - 1];
 

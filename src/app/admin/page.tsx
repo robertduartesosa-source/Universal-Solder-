@@ -35,6 +35,8 @@ import FinalRepairSummaryControl from '@/components/FinalRepairSummaryControl';
 import FulfillmentMethodsAdminControl from '@/components/FulfillmentMethodsAdminControl';
 import LocalPickupTechnicianControl from '@/components/LocalPickupTechnicianControl';
 import MaintenanceAlertControl from '@/components/MaintenanceAlertControl';
+import OrderConsultationOverview from '@/components/OrderConsultationOverview';
+import OrderHistoryAndCommentsPanel from '@/components/OrderHistoryAndCommentsPanel';
 import OrderPinActionModal from '@/components/OrderPinActionModal';
 import OrderReceiptAndWarranty from '@/components/OrderReceiptAndWarranty';
 import RepairPhotosTechnicianControl from '@/components/RepairPhotosTechnicianControl';
@@ -197,12 +199,15 @@ function AdminWorkshopContent() {
         if (match) {
           return match.updatedAt === prev.updatedAt ? prev : match;
         }
-        return prev.archived ? prev : (nextOrders[0] ?? null);
+        const isOtherTechConsult = Boolean(
+          isTech && prev.assignedTechnicianId && prev.assignedTechnicianId !== user?.id
+        );
+        return prev.archived || isOtherTechConsult ? prev : (nextOrders[0] ?? null);
       });
     } catch {
       // ignora fallos transitorios en refresco silencioso
     }
-  }, [isStaff]);
+  }, [isStaff, isTech, user?.id]);
 
   useEffect(() => {
     void fetchOrders();
@@ -223,12 +228,50 @@ function AdminWorkshopContent() {
     return true;
   });
 
+  const isSelectedOtherTech = Boolean(
+    isTech &&
+      selectedOrder?.assignedTechnicianId &&
+      selectedOrder.assignedTechnicianId !== user?.id
+  );
+
   const activeOrder =
     selectedOrder &&
     (selectedOrder.archived ||
+      isSelectedOtherTech ||
       filteredOrders.some((o) => o.orderNumber === selectedOrder.orderNumber))
       ? selectedOrder
       : filteredOrders[0] ?? null;
+
+  const isConsultationOnly = Boolean(
+    isTech &&
+      activeOrder &&
+      activeOrder.assignedTechnicianId &&
+      activeOrder.assignedTechnicianId !== user?.id
+  );
+
+  // Refresco silencioso para órdenes abiertas en modo consulta (asignadas a otro técnico o archivadas)
+  useEffect(() => {
+    if (!isStaff || !selectedOrder) return;
+    if (!selectedOrder.archived && !isSelectedOtherTech) return;
+    const orderKey = selectedOrder.orderNumber;
+    const currentUpdatedAt = selectedOrder.updatedAt;
+    return subscribeToOrdersSync({
+      orderNumberFilter: orderKey,
+      intervalMs: 4000,
+      onSync: async () => {
+        try {
+          const res = await apiFetch<{ unchanged?: boolean; order?: RepairOrder }>(
+            `/api/orders/${encodeURIComponent(orderKey)}?workshop=1&since=${encodeURIComponent(currentUpdatedAt)}`
+          );
+          if (!res.unchanged && res.order) {
+            setSelectedOrder(res.order);
+          }
+        } catch {
+          // ignora fallos transitorios en consulta
+        }
+      },
+    });
+  }, [isSelectedOtherTech, isStaff, selectedOrder]);
 
   useEffect(() => {
     if (activeOrder) {
@@ -242,17 +285,23 @@ function AdminWorkshopContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeOrder?.orderNumber]);
 
-  const applyUpdatedOrder = useCallback((updated: RepairOrder) => {
-    lastVersionSigRef.current = null;
-    setSelectedOrder(updated);
-    if (updated.archived) return;
-    setOrders((prev) => {
-      const exists = prev.some((o) => o.orderNumber === updated.orderNumber);
-      return exists
-        ? prev.map((o) => (o.orderNumber === updated.orderNumber ? updated : o))
-        : [updated, ...prev];
-    });
-  }, []);
+  const applyUpdatedOrder = useCallback(
+    (updated: RepairOrder) => {
+      lastVersionSigRef.current = null;
+      setSelectedOrder(updated);
+      const belongsToOtherTech = Boolean(
+        isTech && updated.assignedTechnicianId && updated.assignedTechnicianId !== user?.id
+      );
+      if (updated.archived || belongsToOtherTech) return;
+      setOrders((prev) => {
+        const exists = prev.some((o) => o.orderNumber === updated.orderNumber);
+        return exists
+          ? prev.map((o) => (o.orderNumber === updated.orderNumber ? updated : o))
+          : [updated, ...prev];
+      });
+    },
+    [isTech, user?.id]
+  );
 
   const removeOrderFromQueue = useCallback((orderNumber: string) => {
     lastVersionSigRef.current = null;
@@ -279,8 +328,13 @@ function AdminWorkshopContent() {
         }>(`/api/orders/${encodeURIComponent(cleaned)}?workshop=1`);
         const isWarrantyScan =
           res.lookupType === 'WARRANTY' || isWarrantyKey(cleaned);
-        if (res.order.archived) {
-          // Mantiene la orden archivada/recibida fuera de la cola activa, mostrando toda su información al consultarla
+        const isOtherTechOrder = Boolean(
+          isTech &&
+            res.order.assignedTechnicianId &&
+            res.order.assignedTechnicianId !== user?.id
+        );
+        if (res.order.archived || isOtherTechOrder) {
+          // Mantiene la cola propia limpia y abre la orden completa en consulta / solo lectura
           setSelectedOrder(res.order);
         } else {
           setClaimFilter('ALL');
@@ -291,20 +345,25 @@ function AdminWorkshopContent() {
         setScanInput(isWarrantyScan ? cleaned : res.order.orderNumber);
         setFeedback({
           type: 'success',
-          text: res.order.archived
+          text: isOtherTechOrder
             ? t(
-                `Orden ${res.order.orderNumber} encontrada en historial archivado${res.order.deliveryConfirmation?.confirmed ? ' (Recibida)' : ''} · Mostrando información completa.`,
-                `Order ${res.order.orderNumber} found in archived records${res.order.deliveryConfirmation?.confirmed ? ' (Received)' : ''} · Showing full information.`
+                `Orden ${res.order.orderNumber} abierta en modo consulta (asignada a ${res.order.assignedTechnicianName || 'otro técnico'}). Solo lectura + comentarios al historial.`,
+                `Order ${res.order.orderNumber} opened in read-only lookup mode (assigned to ${res.order.assignedTechnicianName || 'another technician'}). View full info + add history comments.`
               )
-            : isWarrantyScan
+            : res.order.archived
               ? t(
-                  `Garantía ${cleaned} verificada · Orden ${res.order.orderNumber} (${via === 'CAMERA_SCAN' ? 'Cámara' : 'Escáner'}).`,
-                  `Warranty ${cleaned} verified · Order ${res.order.orderNumber} (${via === 'CAMERA_SCAN' ? 'Camera' : 'Scanner'}).`
+                  `Orden ${res.order.orderNumber} encontrada en historial archivado${res.order.deliveryConfirmation?.confirmed ? ' (Recibida)' : ''} · Mostrando información completa.`,
+                  `Order ${res.order.orderNumber} found in archived records${res.order.deliveryConfirmation?.confirmed ? ' (Received)' : ''} · Showing full information.`
                 )
-              : t(
-                  `Orden ${res.order.orderNumber} localizada (${via === 'CAMERA_SCAN' ? 'Cámara' : 'Escáner'}).`,
-                  `Order ${res.order.orderNumber} located (${via === 'CAMERA_SCAN' ? 'Camera' : 'Scanner'}).`
-                ),
+              : isWarrantyScan
+                ? t(
+                    `Garantía ${cleaned} verificada · Orden ${res.order.orderNumber} (${via === 'CAMERA_SCAN' ? 'Cámara' : 'Escáner'}).`,
+                    `Warranty ${cleaned} verified · Order ${res.order.orderNumber} (${via === 'CAMERA_SCAN' ? 'Camera' : 'Scanner'}).`
+                  )
+                : t(
+                    `Orden ${res.order.orderNumber} localizada (${via === 'CAMERA_SCAN' ? 'Cámara' : 'Escáner'}).`,
+                    `Order ${res.order.orderNumber} located (${via === 'CAMERA_SCAN' ? 'Camera' : 'Scanner'}).`
+                  ),
         });
         // Selecciona el texto para que un nuevo escaneo lo reemplace limpiamente sin concatenarse
         setTimeout(() => {
@@ -330,7 +389,7 @@ function AdminWorkshopContent() {
         }, 20);
       }
     },
-    [applyUpdatedOrder, t]
+    [applyUpdatedOrder, isTech, t, user?.id]
   );
 
   // Al llegar desde otro apartado tras escanear un código (?order=SFX-YYYY-NNNNN o WAR-YYYY-NNNNN)
@@ -355,22 +414,36 @@ function AdminWorkshopContent() {
       if (!custom.detail?.order) return;
       const isWarrantyScan = Boolean(custom.detail.isWarrantyScan);
       const scannedCode = custom.detail.code || custom.detail.order.orderNumber;
-      setClaimFilter('ALL');
-      setStageFilter('ALL');
-      applyUpdatedOrder(custom.detail.order);
+      const isOtherTechOrder = Boolean(
+        isTech &&
+          custom.detail.order.assignedTechnicianId &&
+          custom.detail.order.assignedTechnicianId !== user?.id
+      );
+      if (custom.detail.order.archived || isOtherTechOrder) {
+        setSelectedOrder(custom.detail.order);
+      } else {
+        setClaimFilter('ALL');
+        setStageFilter('ALL');
+        applyUpdatedOrder(custom.detail.order);
+      }
       setWarrantyHighlighted(isWarrantyScan);
       setScanInput(scannedCode);
       setFeedback({
         type: 'success',
-        text: isWarrantyScan
+        text: isOtherTechOrder
           ? t(
-              `Código de garantía ${scannedCode} verificado automáticamente · Orden ${custom.detail.order.orderNumber}.`,
-              `Warranty barcode ${scannedCode} automatically verified · Order ${custom.detail.order.orderNumber}.`
+              `Orden ${custom.detail.order.orderNumber} abierta en modo consulta (asignada a ${custom.detail.order.assignedTechnicianName || 'otro técnico'}). Solo lectura + comentarios al historial.`,
+              `Order ${custom.detail.order.orderNumber} opened in read-only lookup mode (assigned to ${custom.detail.order.assignedTechnicianName || 'another technician'}). View full info + add history comments.`
             )
-          : t(
-              `Orden ${custom.detail.order.orderNumber} localizada automáticamente por escáner.`,
-              `Order ${custom.detail.order.orderNumber} automatically located by scanner.`
-            ),
+          : isWarrantyScan
+            ? t(
+                `Código de garantía ${scannedCode} verificado automáticamente · Orden ${custom.detail.order.orderNumber}.`,
+                `Warranty barcode ${scannedCode} automatically verified · Order ${custom.detail.order.orderNumber}.`
+              )
+            : t(
+                `Orden ${custom.detail.order.orderNumber} localizada automáticamente por escáner.`,
+                `Order ${custom.detail.order.orderNumber} automatically located by scanner.`
+              ),
       });
     };
 
@@ -379,7 +452,7 @@ function AdminWorkshopContent() {
       window.removeEventListener(SCAN_ORDER_FOUND_EVENT, onGlobalScanned);
       if (autoScanTimerRef.current) window.clearTimeout(autoScanTimerRef.current);
     };
-  }, [applyUpdatedOrder, t]);
+  }, [applyUpdatedOrder, isTech, t, user?.id]);
 
   function handleScanInputChange(rawValue: string) {
     const now = Date.now();
@@ -752,8 +825,8 @@ function AdminWorkshopContent() {
               value={scanInput}
               onChange={(e) => handleScanInputChange(e.target.value)}
               placeholder={t(
-                'MODO ESCÁNER LÁSER 2D — Escanea orden (SFX-...) o garantía (WAR-...)...',
-                '2D LASER SCANNER MODE — Scan order (SFX-...) or warranty (WAR-...)...'
+                'Buscar o escanear CUALQUIER orden (SFX-...), garantía (WAR-...) o guía UPS...',
+                'Search or scan ANY order (SFX-...), warranty (WAR-...), or UPS tracking...'
               )}
               className="w-full rounded-2xl border border-snap-green-border bg-white py-3.5 pl-12 pr-10 font-mono text-sm uppercase text-slate-950 outline-none focus:border-snap-green focus:ring-2 focus:ring-snap-green/30"
             />
@@ -1062,6 +1135,32 @@ function AdminWorkshopContent() {
             </div>
           ) : (
             <div className="space-y-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-kickoff">
+              {isConsultationOnly && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-sky-300 bg-sky-50 px-4 py-3 text-xs">
+                  <div className="space-y-0.5 text-sky-950">
+                    <p className="font-black">
+                      {t(
+                        `Modo Consulta (Solo lectura) · Orden asignada a ${activeOrder.assignedTechnicianName || 'otro técnico'}`,
+                        `Lookup Mode (Read-Only) · Order assigned to ${activeOrder.assignedTechnicianName || 'another technician'}`
+                      )}
+                    </p>
+                    <p className="text-[11px] font-semibold text-sky-800">
+                      {t(
+                        'Puedes consultar toda la información para ayudar al cliente y añadir comentarios extras al historial. No puedes hacer cambios en esta orden.',
+                        'You can view all order information to assist the client and add extra comments to the history. You cannot modify this order.'
+                      )}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedOrder(filteredOrders[0] ?? null)}
+                    className="shrink-0 rounded-xl border border-sky-300 bg-white px-3 py-1.5 text-[11px] font-extrabold text-sky-900 transition hover:border-sky-700"
+                  >
+                    {t('Cerrar consulta', 'Close lookup')}
+                  </button>
+                </div>
+              )}
+
               {activeOrder.archived && (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-snap-green-border bg-snap-green-soft/60 px-4 py-3 text-xs">
                   <div className="flex items-center gap-2 font-extrabold text-snap-green-deep">
@@ -1159,40 +1258,44 @@ function AdminWorkshopContent() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPinModal({ order: activeOrder, mode: 'edit' })
-                    }
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 transition hover:border-snap-green"
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                    {t('Modificar', 'Edit')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPinModal({ order: activeOrder, mode: 'archive' })
-                    }
-                    title={t(
-                      'Archivar orden (requiere PIN Admin Máster)',
-                      'Archive order (requires Master Admin PIN)'
-                    )}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 transition hover:border-slate-900"
-                  >
-                    <Archive className="h-3.5 w-3.5" />
-                    {t('Archivar', 'Archive')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPinModal({ order: activeOrder, mode: 'delete' })
-                    }
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700 transition hover:bg-red-600 hover:text-white"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    {t('Eliminar', 'Delete')}
-                  </button>
+                  {!isConsultationOnly && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPinModal({ order: activeOrder, mode: 'edit' })
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 transition hover:border-snap-green"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        {t('Modificar', 'Edit')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPinModal({ order: activeOrder, mode: 'archive' })
+                        }
+                        title={t(
+                          'Archivar orden (requiere PIN Admin Máster)',
+                          'Archive order (requires Master Admin PIN)'
+                        )}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 transition hover:border-slate-900"
+                      >
+                        <Archive className="h-3.5 w-3.5" />
+                        {t('Archivar', 'Archive')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPinModal({ order: activeOrder, mode: 'delete' })
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700 transition hover:bg-red-600 hover:text-white"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        {t('Eliminar', 'Delete')}
+                      </button>
+                    </>
+                  )}
                   {(isOrderWarrantyAndReceiptUnlocked(activeOrder) || warrantyHighlighted) && (
                     <button
                       type="button"
@@ -1298,7 +1401,29 @@ function AdminWorkshopContent() {
                 </div>
               )}
 
-              {/* Control de Retiro y Entrega Local (Direcciones + Tarifa + Aceptación Mutua) */}
+              {/* Ficha Completa de Consulta (automáticamente abierta cuando un técnico consulta una orden de otro técnico) */}
+              <OrderConsultationOverview
+                key={`overview-${activeOrder.orderNumber}-${isConsultationOnly ? 'ro' : 'rw'}`}
+                order={activeOrder}
+                workshopAddress={workshopAddress}
+                defaultExpanded={isConsultationOnly}
+              />
+
+              {isConsultationOnly ? (
+                /* En Modo Consulta (Solo lectura): muestra el historial completo y permite únicamente añadir comentarios extras */
+                <OrderHistoryAndCommentsPanel
+                  order={activeOrder}
+                  isConsultationOnly
+                  onOrderUpdated={(updated, message) => {
+                    applyUpdatedOrder(updated);
+                    if (message) {
+                      setFeedback({ type: 'success', text: message });
+                    }
+                  }}
+                />
+              ) : (
+                <>
+                  {/* Control de Retiro y Entrega Local (Direcciones + Tarifa + Aceptación Mutua) */}
               <LocalPickupTechnicianControl
                 order={activeOrder}
                 workshopAddress={workshopAddress}
@@ -1663,6 +1788,17 @@ function AdminWorkshopContent() {
                 />
               )}
 
+              {/* Historial completo y comentarios extras del equipo técnico */}
+              <OrderHistoryAndCommentsPanel
+                order={activeOrder}
+                onOrderUpdated={(updated, message) => {
+                  applyUpdatedOrder(updated);
+                  if (message) {
+                    setFeedback({ type: 'success', text: message });
+                  }
+                }}
+              />
+
               <div className="space-y-4 border-t border-slate-100 pt-4">
                 <div
                   className={`grid gap-4 ${
@@ -1725,6 +1861,8 @@ function AdminWorkshopContent() {
                   </p>
                 </div>
               </div>
+                </>
+              )}
             </div>
           )}
         </div>

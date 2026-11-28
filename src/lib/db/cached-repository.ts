@@ -11,6 +11,7 @@ import type {
   WorkshopAddress,
 } from '@/types/snapfix';
 import type {
+  AddOrderHistoryCommentInput,
   ConfirmOrderDeliveryInput,
   ConfirmOrderFulfillmentInput,
   CreateMaintenanceAppointmentInput,
@@ -590,6 +591,14 @@ export class CachedRepository implements SnapFixRepository {
 
   async updateOrderStage(input: UpdateStageInput): Promise<RepairOrder | null> {
     const updated = await this.inner.updateOrderStage(input);
+    this.upsertOrderInCache(updated);
+    return updated;
+  }
+
+  async addOrderHistoryComment(
+    input: AddOrderHistoryCommentInput
+  ): Promise<RepairOrder | null> {
+    const updated = await this.inner.addOrderHistoryComment(input);
     this.upsertOrderInCache(updated);
     return updated;
   }

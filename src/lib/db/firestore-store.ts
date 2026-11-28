@@ -69,6 +69,7 @@ import type {
   WorkshopAddress,
 } from '@/types/snapfix';
 import type {
+  AddOrderHistoryCommentInput,
   ConfirmOrderDeliveryInput,
   ConfirmOrderFulfillmentInput,
   CreateMaintenanceAppointmentInput,
@@ -3174,6 +3175,61 @@ export class FirestoreRepository implements SnapFixRepository {
           orderNumber: order.orderNumber,
         });
       }
+      batch.set(
+        doc(db, 'orders', order.orderNumber, 'statusHistory', event.id),
+        event
+      );
+      await batch.commit();
+    }
+
+    return cleanOrder;
+  }
+
+  async addOrderHistoryComment(
+    input: AddOrderHistoryCommentInput
+  ): Promise<RepairOrder | null> {
+    const order = await this.findOrderByKey(input.orderKey);
+    if (!order) return null;
+
+    const trimmed = input.comment.trim();
+    if (!trimmed) return order;
+
+    const now = new Date().toISOString();
+    const event = stripUndefined({
+      id: `evt_${crypto.randomBytes(6).toString('hex')}`,
+      orderNumber: order.orderNumber,
+      barcodeId: order.barcodeId,
+      stage: order.currentStage,
+      note: trimmed,
+      isExtraComment: true,
+      actorId: input.actorId,
+      actorName: input.actorName,
+      actorRole: input.actorRole,
+      scannedVia: 'MANUAL' as const,
+      createdAt: now,
+    });
+
+    order.updatedAt = now;
+    order.statusHistory.push(event);
+    const cleanOrder = stripUndefined(order);
+
+    if (hasAdminCredentials()) {
+      const db = getAdminDb();
+      const batch = db.batch();
+      batch.set(db.collection('orders').doc(order.orderNumber), cleanOrder);
+      batch.set(
+        db
+          .collection('orders')
+          .doc(order.orderNumber)
+          .collection('statusHistory')
+          .doc(event.id),
+        event
+      );
+      await batch.commit();
+    } else {
+      const db = getWebFirestoreDb();
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'orders', order.orderNumber), cleanOrder);
       batch.set(
         doc(db, 'orders', order.orderNumber, 'statusHistory', event.id),
         event
