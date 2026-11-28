@@ -1031,7 +1031,7 @@ function AdminWorkshopContent() {
                                   : `${t('Reclamada:', 'Claimed:')} ${item.assignedTechnicianName}`}
                               </span>
                               {isTech && item.assignedTechnicianId !== user?.id && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-slate-900 px-2 py-0.5 text-[10px] font-bold text-white">
+                                <span className="inline-flex items-center gap-1 rounded-full border border-slate-700 bg-slate-900 px-2 py-0.5 text-[10px] font-bold text-white">
                                   {t('Solo consulta', 'Read-only')}
                                 </span>
                               )}

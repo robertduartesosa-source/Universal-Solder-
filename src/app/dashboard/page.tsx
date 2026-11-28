@@ -534,7 +534,7 @@ function ClientDashboardContent() {
                                 className={`inline-block h-4 w-4 transform rounded-full shadow-sm transition ${
                                   maintenance.recurringEnabled
                                     ? 'translate-x-5 bg-slate-950'
-                                    : 'translate-x-1 bg-slate-500'
+                                    : 'translate-x-1 bg-slate-400'
                                 }`}
                               />
                             </button>

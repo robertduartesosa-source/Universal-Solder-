@@ -673,10 +673,10 @@ function WelcomeAuthContent() {
           {/* Opción destacada: Cotizar Reparación directo sin crear cuenta previa */}
           <Link
             href="/diagnose?quote=1"
-            className="group mt-7 flex flex-col justify-between gap-4 rounded-3xl border-2 border-snap-green bg-gradient-to-br from-snap-green-soft via-white to-snap-green-soft/60 p-6 text-left shadow-sm transition hover:border-snap-green-dark hover:shadow-kickoff-hover sm:flex-row sm:items-center sm:p-7"
+            className="quote-hero-card group mt-7 flex flex-col justify-between gap-4 rounded-3xl border-2 border-snap-green p-6 text-left shadow-sm transition hover:border-snap-green-dark hover:shadow-kickoff-hover sm:flex-row sm:items-center sm:p-7"
           >
             <div className="flex items-start gap-4">
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-snap-green text-slate-950 shadow-sm transition group-hover:bg-slate-950 group-hover:text-snap-green">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-snap-green text-slate-950 shadow-sm transition group-hover:bg-snap-green-dark group-hover:text-white">
                 <Camera className="h-6 w-6" />
               </span>
               <div>
@@ -695,7 +695,7 @@ function WelcomeAuthContent() {
                 </p>
               </div>
             </div>
-            <span className="inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl bg-snap-green px-5 py-3 text-sm font-extrabold text-slate-950 shadow-sm transition group-hover:bg-slate-950 group-hover:text-white">
+            <span className="inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl bg-snap-green px-5 py-3 text-sm font-extrabold text-slate-950 shadow-sm transition group-hover:bg-snap-green-dark group-hover:text-white">
               {t('Cotizar Ahora', 'Get a Quote')}
               <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" />
             </span>

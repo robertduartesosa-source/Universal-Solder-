@@ -288,7 +288,7 @@ export default function FulfillmentMethodsAdminControl({
                         className={`inline-block h-5 w-5 transform rounded-full shadow-sm transition ${
                           enabled
                             ? 'translate-x-6 bg-slate-950'
-                            : 'translate-x-1 bg-slate-500'
+                            : 'translate-x-1 bg-slate-400'
                         }`}
                       />
                     </button>

@@ -712,7 +712,7 @@ export default function MasterAdminPage() {
             }
             className={`relative inline-flex items-center gap-2 rounded-2xl px-4 py-3 text-xs font-extrabold transition ${
               activeView === 'notifications'
-                ? 'bg-white text-slate-950'
+                ? 'border border-snap-green bg-white text-slate-950'
                 : 'border border-white/25 bg-white/10 text-white hover:bg-snap-green hover:text-slate-950'
             }`}
           >
@@ -731,7 +731,7 @@ export default function MasterAdminPage() {
             onClick={() =>
               setActiveView((prev) => (prev === 'orders' ? 'management' : 'orders'))
             }
-            className="inline-flex items-center gap-2 rounded-2xl bg-snap-green px-5 py-3 text-xs font-extrabold text-slate-950 transition hover:bg-white"
+            className="inline-flex items-center gap-2 rounded-2xl bg-snap-green px-5 py-3 text-xs font-extrabold text-slate-950 transition hover:bg-snap-green-dark hover:text-white"
           >
             {activeView === 'orders' ? (
               <>
@@ -755,7 +755,7 @@ export default function MasterAdminPage() {
             }
             className={`inline-flex items-center gap-2 rounded-2xl px-4 py-3 text-xs font-extrabold transition ${
               activeView === 'archived'
-                ? 'bg-white text-slate-950'
+                ? 'border border-snap-green bg-white text-slate-950'
                 : 'border border-white/25 bg-white/10 text-white hover:bg-snap-green hover:text-slate-950'
             }`}
           >

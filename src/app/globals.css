@@ -21,6 +21,11 @@
   }
 }
 
+/* Tarjeta destacada de Cotización Directa (adaptada a modo claro y oscuro) */
+.quote-hero-card {
+  background: linear-gradient(135deg, #ecfdf3 0%, #ffffff 55%, #dcfce7 100%);
+}
+
 /* ============================================================================
    MODO OSCURO AUTOMÁTICO (100% transparente según el tema del navegador)
    Respeta el acento verde Kickoff (#00D64F) y mantiene los códigos de barras
@@ -33,17 +38,56 @@
     color: #f8fafc;
   }
 
+  .quote-hero-card {
+    background: linear-gradient(
+      135deg,
+      rgba(0, 214, 79, 0.16) 0%,
+      #111827 52%,
+      rgba(0, 214, 79, 0.09) 100%
+    ) !important;
+  }
+
+  /* Respaldo de degradados claros si se usan utilidades from-/via-/to- */
+  .from-snap-green-soft {
+    --tw-gradient-from: rgba(0, 214, 79, 0.16) var(--tw-gradient-from-position) !important;
+    --tw-gradient-to: rgba(0, 214, 79, 0) var(--tw-gradient-to-position) !important;
+    --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important;
+  }
+
+  .via-white,
+  .via-slate-50 {
+    --tw-gradient-to: rgba(17, 24, 39, 0) var(--tw-gradient-to-position) !important;
+    --tw-gradient-stops: var(--tw-gradient-from), #111827 var(--tw-gradient-via-position), var(--tw-gradient-to) !important;
+  }
+
+  .from-white,
+  .from-slate-50 {
+    --tw-gradient-from: #111827 var(--tw-gradient-from-position) !important;
+    --tw-gradient-to: rgba(17, 24, 39, 0) var(--tw-gradient-to-position) !important;
+    --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to) !important;
+  }
+
+  .to-white,
+  .to-slate-50 {
+    --tw-gradient-to: #111827 var(--tw-gradient-to-position) !important;
+  }
+
+  .to-snap-green-soft,
+  .to-snap-green-soft\/60 {
+    --tw-gradient-to: rgba(0, 214, 79, 0.1) var(--tw-gradient-to-position) !important;
+  }
+
   /* Superficies */
   .bg-white {
     background-color: #111827 !important;
   }
 
   .bg-white\/90 {
-    background-color: rgba(17, 24, 39, 0.9) !important;
+    background-color: rgba(17, 24, 39, 0.92) !important;
   }
 
   .bg-white\/95 {
-    background-color: rgba(17, 24, 39, 0.95) !important;
+    background-color: rgba(17, 24, 39, 0.96) !important;
   }
 
   .bg-slate-50,
@@ -51,8 +95,21 @@
     background-color: #162033 !important;
   }
 
-  .bg-slate-100 {
+  .bg-slate-100,
+  .bg-slate-100\/80 {
     background-color: #1e293b !important;
+  }
+
+  .bg-slate-200 {
+    background-color: #334155 !important;
+  }
+
+  .bg-slate-300 {
+    background-color: #475569 !important;
+  }
+
+  .bg-slate-900 {
+    background-color: #0f172a !important;
   }
 
   .bg-slate-950 {
@@ -67,24 +124,47 @@
   .bg-snap-green-soft\/45,
   .bg-snap-green-soft\/40,
   .bg-snap-green-soft\/35 {
-    background-color: rgba(0, 214, 79, 0.12) !important;
+    background-color: rgba(0, 214, 79, 0.13) !important;
   }
 
-  /* Bordes */
+  /* Bordes y anillos */
   .border-slate-100,
   .border-slate-200,
+  .border-slate-200\/70,
   .border-slate-200\/80,
   .border-slate-300,
   .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
-    border-color: #1f2937 !important;
+    border-color: #243247 !important;
   }
 
-  .border-snap-green-border {
-    border-color: rgba(0, 214, 79, 0.35) !important;
+  .border-slate-900,
+  .border-slate-950 {
+    border-color: #64748b !important;
+  }
+
+  .border-slate-950\/15 {
+    border-color: rgba(148, 163, 184, 0.28) !important;
+  }
+
+  .border-snap-green-border,
+  .border-snap-green-border\/60 {
+    border-color: rgba(0, 214, 79, 0.38) !important;
   }
 
   .ring-slate-200 {
     --tw-ring-color: #334155 !important;
+  }
+
+  .ring-snap-green-border {
+    --tw-ring-color: rgba(0, 214, 79, 0.38) !important;
+  }
+
+  .ring-red-200 {
+    --tw-ring-color: rgba(248, 113, 113, 0.42) !important;
+  }
+
+  .ring-sky-200 {
+    --tw-ring-color: rgba(56, 189, 248, 0.42) !important;
   }
 
   /* Tipografía legible en modo oscuro */
@@ -104,7 +184,7 @@
   }
 
   .text-slate-400 {
-    color: #64748b !important;
+    color: #8899b0 !important;
   }
 
   .text-snap-green-dark,
@@ -118,14 +198,110 @@
     color: #020617 !important;
   }
 
+  .bg-red-600,
+  .bg-red-600 * {
+    color: #ffffff !important;
+  }
+
+  /* Estados hover y focus consistentes en modo oscuro */
   .hover\:bg-snap-green:hover,
-  .hover\:bg-snap-green:hover * {
+  .hover\:bg-snap-green:hover *,
+  .group:hover .group-hover\:bg-snap-green,
+  .group:hover .group-hover\:bg-snap-green * {
     color: #020617 !important;
   }
 
+  .hover\:bg-snap-green-dark:hover,
+  .group:hover .group-hover\:bg-snap-green-dark {
+    background-color: #16a34a !important;
+    color: #ffffff !important;
+  }
+
+  .hover\:bg-snap-green-dark:hover *,
+  .group:hover .group-hover\:bg-snap-green-dark * {
+    color: #ffffff !important;
+  }
+
+  .group:hover .group-hover\:bg-slate-950 {
+    background-color: #05080f !important;
+  }
+
+  .group:hover .group-hover\:text-white,
+  .group:hover .group-hover\:text-white * {
+    color: #ffffff !important;
+  }
+
+  .group:hover .group-hover\:text-snap-green,
+  .group:hover .group-hover\:text-snap-green * {
+    color: #00d64f !important;
+  }
+
   .hover\:bg-slate-50:hover,
-  .hover\:bg-slate-100:hover {
+  .hover\:bg-slate-100:hover,
+  .hover\:bg-white:hover {
     background-color: #1e293b !important;
+  }
+
+  .bg-snap-green.hover\:bg-white:hover {
+    background-color: #f8fafc !important;
+    color: #020617 !important;
+  }
+
+  .bg-snap-green.hover\:bg-white:hover * {
+    color: #020617 !important;
+  }
+
+  .hover\:bg-snap-green-soft:hover,
+  .hover\:bg-snap-green-soft\/40:hover {
+    background-color: rgba(0, 214, 79, 0.18) !important;
+  }
+
+  .hover\:bg-amber-100:hover {
+    background-color: rgba(245, 158, 11, 0.26) !important;
+  }
+
+  .hover\:bg-red-50:hover {
+    background-color: rgba(239, 68, 68, 0.24) !important;
+  }
+
+  .hover\:bg-red-600:hover {
+    background-color: #dc2626 !important;
+    color: #ffffff !important;
+  }
+
+  .hover\:bg-red-600:hover * {
+    color: #ffffff !important;
+  }
+
+  .hover\:text-slate-950:hover,
+  .hover\:text-slate-900:hover,
+  .hover\:text-slate-800:hover,
+  .hover\:text-slate-700:hover {
+    color: #f8fafc !important;
+  }
+
+  .hover\:text-snap-green-dark:hover,
+  .hover\:text-snap-green-deep:hover {
+    color: #4ade80 !important;
+  }
+
+  .hover\:text-red-600:hover {
+    color: #f87171 !important;
+  }
+
+  .hover\:border-slate-300:hover,
+  .hover\:border-slate-400:hover,
+  .hover\:border-slate-900:hover,
+  .hover\:border-slate-950:hover {
+    border-color: #64748b !important;
+  }
+
+  .hover\:border-sky-700:hover {
+    border-color: #38bdf8 !important;
+  }
+
+  .focus\:bg-white:focus {
+    background-color: #0b1220 !important;
   }
 
   /* Campos de formulario */
@@ -142,20 +318,25 @@
     color: #64748b !important;
   }
 
-  /* Alertas */
+  /* Alertas y estados (Rojo, Ámbar, Celeste) */
   .bg-red-50,
+  .bg-red-50\/40,
   .bg-red-100 {
     background-color: rgba(239, 68, 68, 0.16) !important;
   }
 
   .border-red-200,
   .border-red-300 {
-    border-color: rgba(239, 68, 68, 0.4) !important;
+    border-color: rgba(248, 113, 113, 0.42) !important;
   }
 
   .text-red-700,
   .text-red-800 {
     color: #fca5a5 !important;
+  }
+
+  .text-red-500 {
+    color: #f87171 !important;
   }
 
   .bg-amber-50,
@@ -168,7 +349,7 @@
 
   .border-amber-200,
   .border-amber-300 {
-    border-color: rgba(245, 158, 11, 0.4) !important;
+    border-color: rgba(251, 191, 36, 0.42) !important;
   }
 
   .text-amber-800,
@@ -176,8 +357,33 @@
     color: #fcd34d !important;
   }
 
+  .text-amber-600 {
+    color: #fbbf24 !important;
+  }
+
+  .bg-sky-50,
+  .bg-sky-100 {
+    background-color: rgba(14, 165, 233, 0.16) !important;
+  }
+
+  .border-sky-200,
+  .border-sky-300 {
+    border-color: rgba(56, 189, 248, 0.42) !important;
+  }
+
+  .text-sky-950,
+  .text-sky-900,
+  .text-sky-800,
+  .text-sky-700 {
+    color: #7dd3fc !important;
+  }
+
   .shadow-kickoff {
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 28px -12px rgba(0, 0, 0, 0.6) !important;
+  }
+
+  .shadow-kickoff-hover {
+    box-shadow: 0 4px 16px rgba(0, 214, 79, 0.18), 0 12px 30px -10px rgba(0, 0, 0, 0.7) !important;
   }
 
   /* EXCEPCIÓN CRÍTICA: Códigos de barras Code 128, Data Matrix ECC200, Recibos y Etiquetas siempre blanco puro + tinta negra */
