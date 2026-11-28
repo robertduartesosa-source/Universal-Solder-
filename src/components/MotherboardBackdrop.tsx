@@ -132,6 +132,116 @@ function QfpChip({
   );
 }
 
+interface SideIcChipProps {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+function SideIcChip({ x, y, w, h }: SideIcChipProps) {
+  const pinLen = 9;
+  const pinThick = 2.6;
+  const marginX = 9;
+  const marginY = 8;
+
+  const pinsHoriz = Math.max(4, Math.min(8, Math.round((w - marginX * 2) / 10) + 1));
+  const pinsVert = Math.max(3, Math.min(6, Math.round((h - marginY * 2) / 10) + 1));
+
+  const stepX = (w - marginX * 2) / Math.max(1, pinsHoriz - 1);
+  const stepY = (h - marginY * 2) / Math.max(1, pinsVert - 1);
+
+  const xOffsets = Array.from({ length: pinsHoriz }, (_, i) => marginX + i * stepX);
+  const yOffsets = Array.from({ length: pinsVert }, (_, i) => marginY + i * stepY);
+
+  return (
+    <g>
+      {/* Paticas metálicas en los 4 lados del chip */}
+      <g fill="var(--pcb-pin)">
+        {xOffsets.map((off, idx) => (
+          <React.Fragment key={`h-${idx}`}>
+            {/* Arriba */}
+            <rect
+              x={x + off - pinThick / 2}
+              y={y - pinLen}
+              width={pinThick}
+              height={pinLen}
+              rx={0.9}
+            />
+            {/* Abajo */}
+            <rect
+              x={x + off - pinThick / 2}
+              y={y + h}
+              width={pinThick}
+              height={pinLen}
+              rx={0.9}
+            />
+          </React.Fragment>
+        ))}
+        {yOffsets.map((off, idx) => (
+          <React.Fragment key={`v-${idx}`}>
+            {/* Izquierda */}
+            <rect
+              x={x - pinLen}
+              y={y + off - pinThick / 2}
+              width={pinLen}
+              height={pinThick}
+              rx={0.9}
+            />
+            {/* Derecha */}
+            <rect
+              x={x + w}
+              y={y + off - pinThick / 2}
+              width={pinLen}
+              height={pinThick}
+              rx={0.9}
+            />
+          </React.Fragment>
+        ))}
+      </g>
+
+      {/* Sombra y cuerpo biselado del chip */}
+      <rect
+        x={x + 3}
+        y={y + 4}
+        width={w}
+        height={h}
+        rx={6}
+        fill="var(--pcb-shadow)"
+      />
+      <rect
+        x={x}
+        y={y}
+        width={w}
+        height={h}
+        rx={5}
+        fill="var(--pcb-chip-body)"
+        stroke="var(--pcb-chip-border)"
+        strokeWidth={1.6}
+      />
+      <rect
+        x={x + 6}
+        y={y + 6}
+        width={w - 12}
+        height={h - 12}
+        rx={3}
+        fill="var(--pcb-chip-top)"
+        stroke="var(--pcb-chip-highlight)"
+        strokeWidth={0.85}
+        strokeOpacity={0.45}
+      />
+      {/* Punto indicador de Pin 1 */}
+      <circle
+        cx={x + 12}
+        cy={y + 12}
+        r={2}
+        fill="var(--pcb-pin)"
+        opacity={0.7}
+      />
+    </g>
+  );
+}
+
 /**
  * Capa de fondo animada de placa madre PCB (capa más trasera de toda la web).
  * Inspirada en una placa electrónica de precisión simétrica con procesador central,
@@ -325,6 +435,39 @@ export default function MotherboardBackdrop() {
     {
       d: 'M 1728 1080 L 1640 992 L 1320 992 L 1220 892 L 1032 892',
       cls: 'pcb-pulse pcb-pulse-long pcb-delay-3',
+    },
+    // Rayos adicionales rápidos en los márgenes laterales (junto a los chips de los lados)
+    {
+      d: 'M 358 492 L 240 492 L 188 440 L 0 440',
+      cls: 'pcb-pulse pcb-pulse-fast pcb-delay-2',
+    },
+    {
+      d: 'M 0 640 L 188 640 L 240 588 L 358 588',
+      cls: 'pcb-pulse pcb-pulse-fast pcb-delay-4',
+    },
+    {
+      d: 'M 1562 492 L 1680 492 L 1732 440 L 1920 440',
+      cls: 'pcb-pulse pcb-pulse-fast pcb-delay-1',
+    },
+    {
+      d: 'M 1920 640 L 1732 640 L 1680 588 L 1562 588',
+      cls: 'pcb-pulse pcb-pulse-fast pcb-delay-3',
+    },
+    {
+      d: 'M 430 468 L 430 370 L 320 260 L 140 260 L 80 320 L 0 320',
+      cls: 'pcb-pulse pcb-pulse-med pcb-delay-5',
+    },
+    {
+      d: 'M 0 760 L 80 760 L 140 820 L 320 820 L 430 710 L 430 612',
+      cls: 'pcb-pulse pcb-pulse-med pcb-delay-2',
+    },
+    {
+      d: 'M 1490 468 L 1490 370 L 1600 260 L 1780 260 L 1840 320 L 1920 320',
+      cls: 'pcb-pulse pcb-pulse-med pcb-delay-1',
+    },
+    {
+      d: 'M 1920 760 L 1840 760 L 1780 820 L 1600 820 L 1490 710 L 1490 612',
+      cls: 'pcb-pulse pcb-pulse-med pcb-delay-4',
     },
   ];
 
@@ -521,40 +664,10 @@ export default function MotherboardBackdrop() {
           className="pcb-core-breathe"
         />
 
-        {/* 5. Bloques VRM / inductores de potencia */}
+        {/* 5. Chips laterales e inductores VRM con paticas metálicas */}
         <g>
           {smdBlocks.map((b, idx) => (
-            <g key={idx}>
-              <rect
-                x={b.x + 3}
-                y={b.y + 4}
-                width={b.w}
-                height={b.h}
-                rx={6}
-                fill="var(--pcb-shadow)"
-              />
-              <rect
-                x={b.x}
-                y={b.y}
-                width={b.w}
-                height={b.h}
-                rx={5}
-                fill="var(--pcb-chip-body)"
-                stroke="var(--pcb-chip-border)"
-                strokeWidth={1.6}
-              />
-              <rect
-                x={b.x + 6}
-                y={b.y + 6}
-                width={b.w - 12}
-                height={b.h - 12}
-                rx={3}
-                fill="var(--pcb-chip-top)"
-                stroke="var(--pcb-chip-highlight)"
-                strokeWidth={0.8}
-                strokeOpacity={0.4}
-              />
-            </g>
+            <SideIcChip key={idx} x={b.x} y={b.y} w={b.w} h={b.h} />
           ))}
         </g>
 

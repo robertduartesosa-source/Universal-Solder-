@@ -12,7 +12,7 @@
     --pcb-chip-top: #f8fafc;
     --pcb-chip-border: #cbd5e1;
     --pcb-chip-highlight: #ffffff;
-    --pcb-pin: #94a3b8;
+    --pcb-pin: #8496ad;
     --pcb-via-ring: #94a3b8;
     --pcb-via-core: #ffffff;
     --pcb-shadow: rgba(15, 23, 42, 0.08);
@@ -59,7 +59,7 @@
     --pcb-chip-top: #141f33;
     --pcb-chip-border: #2c3f5e;
     --pcb-chip-highlight: #64748b;
-    --pcb-pin: #64748b;
+    --pcb-pin: #7c90ab;
     --pcb-via-ring: #64748b;
     --pcb-via-core: #e2e8f0;
     --pcb-shadow: rgba(0, 0, 0, 0.58);
@@ -1202,65 +1202,65 @@
 }
 
 .pcb-pulse {
-  stroke-dasharray: 56 564;
-  animation: pcb-signal-flow 5.4s linear infinite;
+  stroke-dasharray: 64 556;
+  animation: pcb-signal-flow 2.05s linear infinite;
 }
 
 .pcb-pulse-fast {
-  stroke-dasharray: 42 578;
-  animation-duration: 4.1s;
+  stroke-dasharray: 52 568;
+  animation-duration: 1.5s;
 }
 
 .pcb-pulse-med {
-  stroke-dasharray: 64 556;
-  animation-duration: 5.8s;
+  stroke-dasharray: 70 550;
+  animation-duration: 2.15s;
 }
 
 .pcb-pulse-slow {
-  stroke-dasharray: 72 548;
-  animation-duration: 7.4s;
+  stroke-dasharray: 78 542;
+  animation-duration: 2.65s;
 }
 
 .pcb-pulse-long {
-  stroke-dasharray: 96 1084;
-  animation: pcb-signal-flow-long 8.6s linear infinite;
+  stroke-dasharray: 112 1068;
+  animation: pcb-signal-flow-long 2.95s linear infinite;
 }
 
 .pcb-pulse-xl {
-  stroke-dasharray: 110 1070;
-  animation: pcb-signal-flow-long 10.2s linear infinite;
+  stroke-dasharray: 128 1052;
+  animation: pcb-signal-flow-long 3.55s linear infinite;
 }
 
 .pcb-delay-1 {
-  animation-delay: -1.3s;
+  animation-delay: -0.45s;
 }
 
 .pcb-delay-2 {
-  animation-delay: -2.7s;
+  animation-delay: -0.95s;
 }
 
 .pcb-delay-3 {
-  animation-delay: -4.1s;
+  animation-delay: -1.5s;
 }
 
 .pcb-delay-4 {
-  animation-delay: -5.6s;
+  animation-delay: -2.1s;
 }
 
 .pcb-delay-5 {
-  animation-delay: -7.2s;
+  animation-delay: -2.75s;
 }
 
 .pcb-core-breathe {
-  animation: pcb-core-breathe 4.4s ease-in-out infinite;
+  animation: pcb-core-breathe 2.8s ease-in-out infinite;
 }
 
 .pcb-via-pulse {
-  animation: pcb-via-glow 3.2s ease-in-out infinite;
+  animation: pcb-via-glow 1.9s ease-in-out infinite;
 }
 
 .pcb-sheen {
-  animation: pcb-sheen-sweep 16s linear infinite;
+  animation: pcb-sheen-sweep 12s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
