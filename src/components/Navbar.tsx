@@ -10,7 +10,6 @@ import {
   Wrench,
   LogOut,
   Zap,
-  UserCircle2,
   Home,
   Crown,
   Globe,
@@ -130,7 +129,7 @@ export default function Navbar() {
               </button>
             </div>
 
-            {user ? (
+            {user && (
               <div className="flex items-center gap-2">
                 <div className="hidden text-right sm:block">
                   <p className="text-xs font-bold text-slate-900">{user.name}</p>
@@ -152,14 +151,6 @@ export default function Navbar() {
                   <span className="hidden sm:inline">{t('Salir', 'Sign out')}</span>
                 </button>
               </div>
-            ) : (
-              <Link
-                href="/"
-                className="flex items-center gap-2 rounded-full bg-slate-950 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-snap-green hover:text-slate-950 sm:px-4 sm:text-sm"
-              >
-                <UserCircle2 className="h-4 w-4" />
-                {t('Ingresar', 'Sign in')}
-              </Link>
             )}
           </div>
         </div>
