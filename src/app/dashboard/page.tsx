@@ -16,10 +16,12 @@ import {
   BellRing,
   RefreshCw,
   UserCheck,
+  ChevronDown,
 } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
 import { useLanguage } from '@/components/LanguageProvider';
 import EmailVerificationGate from '@/components/EmailVerificationGate';
+import { MobileSegmentedTabs } from '@/components/MobileAppPrimitives';
 import { apiFetch } from '@/lib/api-client';
 import { subscribeToOrdersSync } from '@/lib/live-sync';
 import {
@@ -41,6 +43,8 @@ function ClientDashboardContent() {
   const [orders, setOrders] = useState<RepairOrder[]>([]);
   const [loading, setLoading] = useState(false);
   const [togglingRecurringOrder, setTogglingRecurringOrder] = useState<string | null>(null);
+  const [mobileOrderTab, setMobileOrderTab] = useState<'active' | 'done' | 'all'>('active');
+  const [expandedMobileOrder, setExpandedMobileOrder] = useState<string | null>(null);
   const versionSigRef = useRef<string | null>(null);
 
   // Verificación de correo: instantánea si la sesión del servidor ya confirma emailVerified
@@ -233,21 +237,52 @@ function ClientDashboardContent() {
     );
   }
 
+  const activeClientOrders = orders.filter((o) => !o.deliveryConfirmation?.confirmed);
+  const completedClientOrders = orders.filter((o) => Boolean(o.deliveryConfirmation?.confirmed));
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-3xl font-black tracking-tight text-slate-950">
+    <div className="space-y-4 md:space-y-6">
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="truncate text-xl font-black tracking-tight text-slate-950 md:text-3xl">
           {t('Hola,', 'Hello,')} {user.name}
         </h1>
 
         <Link
           href="/diagnose"
-          className="inline-flex items-center gap-2 rounded-2xl bg-snap-green px-6 py-3 text-sm font-extrabold text-slate-950 shadow-sm transition hover:bg-snap-green-dark hover:text-white"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-2xl bg-snap-green px-4 py-2.5 text-xs font-extrabold text-slate-950 shadow-sm transition hover:bg-snap-green-dark hover:text-white md:gap-2 md:px-6 md:py-3 md:text-sm"
         >
           <Plus className="h-4 w-4" />
-          {t('Nueva Orden de Reparación', 'New Repair Order')}
+          <span className="md:hidden">{t('Nueva Orden', 'New Order')}</span>
+          <span className="hidden md:inline">
+            {t('Nueva Orden de Reparación', 'New Repair Order')}
+          </span>
         </Link>
       </div>
+
+      {!loading && orders.length > 0 && (
+        <MobileSegmentedTabs
+          activeKey={mobileOrderTab}
+          onChange={setMobileOrderTab}
+          tabs={[
+            {
+              key: 'active',
+              label: t('Activas', 'Active'),
+              count: activeClientOrders.length,
+              highlight: activeClientOrders.length > 0,
+            },
+            {
+              key: 'done',
+              label: t('Finalizadas', 'Completed'),
+              count: completedClientOrders.length,
+            },
+            {
+              key: 'all',
+              label: t('Todas', 'All'),
+              count: orders.length,
+            },
+          ]}
+        />
+      )}
 
       {loading ? (
         <div className="rounded-3xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
@@ -289,13 +324,124 @@ function ClientDashboardContent() {
                 const cardHref = openInWizard
                   ? `/diagnose?order=${encodeURIComponent(order.orderNumber)}`
                   : `/track/${encodeURIComponent(order.orderNumber)}`;
+                const isOrderDone = Boolean(order.deliveryConfirmation?.confirmed);
+                const hiddenOnMobileTab =
+                  (mobileOrderTab === 'active' && isOrderDone) ||
+                  (mobileOrderTab === 'done' && !isOrderDone);
+                const isMobileExpanded = expandedMobileOrder === order.orderNumber;
+                const assignedTech = getDisplayTechnicianName(order);
+                const progressPct = isOrderDone
+                  ? 100
+                  : Math.round((stageProgress.stepNumber / Math.max(1, stageProgress.total)) * 100);
 
                 return (
                   <div
                     key={order.orderNumber}
-                    className="group rounded-3xl border border-slate-200 bg-white p-5 shadow-kickoff transition hover:border-snap-green hover:shadow-kickoff-hover sm:p-6"
+                    className={`${
+                      hiddenOnMobileTab ? 'hidden md:block' : 'block'
+                    } group rounded-2xl border border-slate-200 bg-white p-3.5 shadow-kickoff transition hover:border-snap-green hover:shadow-kickoff-hover md:rounded-3xl md:p-6`}
                   >
-                    <Link href={cardHref} className="block">
+                    {/* Tarjeta compacta desplegable EXCLUSIVA para teléfono (< 768px) */}
+                    <div className="md:hidden">
+                      <div className="flex items-start justify-between gap-2.5">
+                        <Link href={cardHref} className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-slate-950 px-2.5 py-0.5 font-mono text-[11px] font-bold text-white">
+                              <ScanBarcode className="h-3 w-3 text-snap-green" />
+                              {order.orderNumber}
+                            </span>
+                            {isOrderDone ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-snap-green px-2 py-0.5 text-[10px] font-extrabold text-slate-950">
+                                <PackageCheck className="h-3 w-3" />
+                                {t('Finalizado', 'Done')}
+                              </span>
+                            ) : evalStatus === 'EVALUATION_APPROVED' ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-snap-green px-2 py-0.5 text-[10px] font-extrabold text-slate-950">
+                                {t('Revisar Oferta', 'Review Offer')}
+                              </span>
+                            ) : evalStatus === 'PENDING_EVALUATION' ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-extrabold text-amber-900">
+                                {t('En Evaluación', 'Evaluating')}
+                              </span>
+                            ) : (
+                              <span className="rounded-full bg-snap-green-soft px-2 py-0.5 text-[10px] font-bold text-snap-green-dark">
+                                {`${stageProgress.stepNumber}/${stageProgress.total} · ${locale === 'en' ? stageDef.shortLabelEn : stageDef.shortLabel}`}
+                              </span>
+                            )}
+                          </div>
+                          <h2 className="mt-1.5 truncate text-base font-extrabold text-slate-950">
+                            {order.device.brand} {order.device.model}
+                          </h2>
+                        </Link>
+
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedMobileOrder((prev) =>
+                                prev === order.orderNumber ? null : order.orderNumber
+                              )
+                            }
+                            aria-expanded={isMobileExpanded}
+                            aria-label={t('Ver detalles', 'Toggle details')}
+                            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 active:scale-90"
+                          >
+                            <ChevronDown
+                              className={`h-4 w-4 transition-transform duration-200 ${
+                                isMobileExpanded ? 'rotate-180' : ''
+                              }`}
+                            />
+                          </button>
+                          <Link
+                            href={cardHref}
+                            aria-label={t('Abrir orden', 'Open order')}
+                            className="flex h-9 w-9 items-center justify-center rounded-xl bg-snap-green text-slate-950 active:scale-90"
+                          >
+                            <ArrowRight className="h-4 w-4" />
+                          </Link>
+                        </div>
+                      </div>
+
+                      {/* Barra delgada de progreso */}
+                      <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                        <div
+                          className="h-full rounded-full bg-snap-green transition-all"
+                          style={{ width: `${progressPct}%` }}
+                        />
+                      </div>
+
+                      {isMobileExpanded && (
+                        <div className="mt-3 space-y-2.5 border-t border-slate-100 pt-3 text-xs">
+                          <p className="text-slate-600">
+                            {evalStatus === 'PENDING_EVALUATION'
+                              ? t(
+                                  'Evaluando dispositivo...',
+                                  'Evaluating device...'
+                                )
+                              : localizeDiagnosticForDisplay(order.diagnostic, locale, order.device)
+                                  .suspectedFault}
+                          </p>
+                          <div className="flex items-center justify-between rounded-xl border border-snap-green-border bg-slate-50 px-3 py-2">
+                            <span className="text-[11px] font-bold text-slate-500">
+                              {t('Técnico:', 'Technician:')}
+                            </span>
+                            <span className="font-extrabold text-slate-950">
+                              {assignedTech || t('Por asignar', 'Pending')}
+                            </span>
+                          </div>
+                          <Link
+                            href={cardHref}
+                            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-slate-950 px-4 py-2.5 text-xs font-extrabold text-snap-green"
+                          >
+                            {t('Abrir Seguimiento Completo', 'Open Full Order')}
+                            <ArrowRight className="h-3.5 w-3.5" />
+                          </Link>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Diseño completo de escritorio (>= 768px — 100% intacto en PC) */}
+                    <Link href={cardHref} className="hidden md:block">
                       <div className="flex flex-wrap items-start justify-between gap-4">
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
@@ -413,7 +559,11 @@ function ClientDashboardContent() {
                     {/* Acceso rápido para cambiar método de entrega mientras el paquete no haya sido recogido, enviado ni recibido */}
                     {canClientChangeFulfillment(order) &&
                       evalStatus === 'FULFILLMENT_CONFIRMED' && (
-                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                        <div
+                          className={`${
+                            isMobileExpanded ? 'flex' : 'hidden'
+                          } mt-3 flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 md:flex`}
+                        >
                           <span className="text-[11px] font-semibold text-slate-500">
                             {order.fulfillmentMethod === 'UPS_SHIPPING'
                               ? t('Envío UPS · Pendiente de número de rastreo', 'UPS Shipping · Pending tracking number')
@@ -435,7 +585,9 @@ function ClientDashboardContent() {
                     {isOrderEligibleForClientMaintenance(order) &&
                       !order.maintenanceAlert?.spawnedOrderNumber && (
                         <div
-                          className={`mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 ${
+                          className={`${
+                            isMobileExpanded ? 'flex' : 'hidden'
+                          } mt-3 flex-wrap items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 md:mt-4 md:flex md:px-4 md:py-3 ${
                             maintenance.recurringEnabled
                               ? 'border-snap-green-border bg-snap-green-soft/45'
                               : 'border-slate-200 bg-slate-50'

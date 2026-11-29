@@ -608,9 +608,9 @@ function WelcomeAuthContent() {
         : t('Ir al Portal de Clientes', 'Go to Client Portal');
 
   return (
-    <div className="mx-auto flex min-h-[calc(100vh-8rem)] max-w-4xl flex-col items-center justify-center py-4">
+    <div className="mx-auto flex max-w-4xl flex-col items-center justify-start py-1 md:min-h-[calc(100vh-8rem)] md:justify-center md:py-4">
       {user && step === 'choose_role' && (
-        <div className="mb-6 flex w-full flex-wrap items-center justify-between gap-3 rounded-2xl border border-snap-green-border bg-snap-green-soft px-5 py-3.5">
+        <div className="mb-4 flex w-full flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-snap-green-border bg-snap-green-soft px-4 py-3 md:mb-6 md:px-5 md:py-3.5">
           <div className="flex items-center gap-2.5 text-sm">
             <CheckCircle2 className="h-5 w-5 text-snap-green-dark" />
             <div>
@@ -648,99 +648,194 @@ function WelcomeAuthContent() {
 
       {/* ================= PASO 1: SELECCIÓN DE ROL ================= */}
       {step === 'choose_role' && (
-        <div className="w-full rounded-[2rem] border border-slate-200 bg-white p-6 shadow-kickoff sm:p-10">
-          <div className="mx-auto max-w-xl text-center">
-            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-snap-green text-slate-950 shadow-sm">
-              <Zap className="h-6 w-6 fill-slate-950" />
-            </span>
-            <p className="mt-4 text-xs font-extrabold uppercase tracking-widest text-slate-950">
-              {t('Bienvenido a', 'Welcome to')}{' '}
-              <span className="normal-case tracking-tight">
-                Univers<span className="text-snap-green-dark">Solder</span>
+        <>
+          {/* Diseño compacto estilo App Nativa EXCLUSIVO para teléfono (< 768px) */}
+          <div className="w-full rounded-3xl border border-slate-200 bg-white p-4 shadow-kickoff md:hidden">
+            <div className="text-center">
+              <span className="mx-auto flex h-10 w-10 items-center justify-center rounded-2xl bg-snap-green text-slate-950 shadow-sm">
+                <Zap className="h-5 w-5 fill-slate-950" />
               </span>
-            </p>
-            <h1 className="mt-2 text-3xl font-black tracking-tight text-slate-950 sm:text-4xl">
-              {t('¿Cómo deseas ingresar?', 'How would you like to sign in?')}
-            </h1>
-          </div>
-
-          {/* Opción destacada: Cotizar Reparación directo sin crear cuenta previa */}
-          <Link
-            href="/diagnose?quote=1"
-            className="quote-hero-card group mt-7 flex flex-col justify-between gap-4 rounded-3xl border-2 border-snap-green p-6 text-left shadow-sm transition hover:border-snap-green-dark hover:shadow-kickoff-hover sm:flex-row sm:items-center sm:p-7"
-          >
-            <div className="flex items-center gap-4">
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-snap-green text-slate-950 shadow-sm transition group-hover:bg-snap-green-dark group-hover:text-white">
-                <Camera className="h-6 w-6" />
-              </span>
-              <h2 className="text-2xl font-black tracking-tight text-slate-950">
-                {t('Cotizar mi Equipo', 'Get a Repair Quote')}
-              </h2>
+              <h1 className="mt-2.5 text-xl font-black tracking-tight text-slate-950">
+                {t('¿Cómo deseas ingresar?', 'How would you like to sign in?')}
+              </h1>
             </div>
-            <span className="inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl bg-snap-green px-5 py-3 text-sm font-extrabold text-slate-950 shadow-sm transition group-hover:bg-snap-green-dark group-hover:text-white">
-              {t('Cotizar Ahora', 'Get a Quote')}
-              <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" />
-            </span>
-          </Link>
 
-          <div className="mt-4 grid gap-4 md:grid-cols-2">
-            {/* Tarjeta 1: Soy Cliente */}
-            <button
-              type="button"
-              onClick={() => {
-                setError(null);
-                setStep('client_auth');
-              }}
-              className="group flex flex-col justify-between rounded-3xl border-2 border-slate-200 bg-white p-6 text-left transition hover:border-snap-green hover:bg-snap-green-soft/40 hover:shadow-kickoff-hover sm:p-7"
+            {/* Acción principal compacta: Cotizar mi Equipo */}
+            <Link
+              href="/diagnose?quote=1"
+              className="quote-hero-card mt-4 flex items-center justify-between gap-3 rounded-2xl border-2 border-snap-green px-4 py-3.5 text-left shadow-sm transition active:scale-[0.98]"
             >
-              <div>
-                <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-snap-green-soft text-snap-green-dark transition group-hover:bg-snap-green group-hover:text-slate-950">
-                  <UserIcon className="h-6 w-6" />
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-snap-green text-slate-950 shadow-sm">
+                  <Camera className="h-5 w-5" />
                 </span>
-                <h2 className="mt-5 text-2xl font-black tracking-tight text-slate-950">
-                  {t('Soy Cliente', 'I am a Client')}
-                </h2>
+                <div className="min-w-0">
+                  <h2 className="truncate text-base font-black tracking-tight text-slate-950">
+                    {t('Cotizar mi Equipo', 'Get a Repair Quote')}
+                  </h2>
+                  <p className="text-[11px] font-bold text-snap-green-dark">
+                    {t('Cotizar Ahora', 'Get a Quote')}
+                  </p>
+                </div>
               </div>
-              <div className="mt-6 inline-flex items-center gap-2 text-sm font-extrabold text-snap-green-dark">
-                {t('Entrar al Portal de Clientes', 'Enter Client Portal')}
-                <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" />
-              </div>
-            </button>
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-snap-green text-slate-950 shadow-sm">
+                <ArrowRight className="h-4 w-4" />
+              </span>
+            </Link>
 
-            {/* Tarjeta 2: Soy Técnico / Admin Máster */}
-            <button
-              type="button"
-              onClick={() => {
-                setError(null);
-                setPin('');
-                setStep('tech_pin');
-              }}
-              className="group flex flex-col justify-between rounded-3xl border-2 border-slate-200 bg-slate-950 p-6 text-left text-white transition hover:border-snap-green hover:shadow-kickoff-hover sm:p-7"
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-snap-green/20 text-snap-green transition group-hover:bg-snap-green group-hover:text-slate-950">
-                    <Wrench className="h-6 w-6" />
-                  </span>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-3 py-1 text-[11px] font-bold text-snap-green">
-                    <KeyRound className="h-3 w-3" />
-                    {t('PIN 6 Dígitos', '6-Digit PIN')}
+            {/* Dos mosaicos compactos lado a lado (Cliente | Técnico) */}
+            <div className="mt-3 grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setError(null);
+                  setStep('client_auth');
+                }}
+                className="flex flex-col justify-between rounded-2xl border-2 border-slate-200 bg-white p-3.5 text-left transition active:scale-[0.98]"
+              >
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-snap-green-soft text-snap-green-dark">
+                  <UserIcon className="h-5 w-5" />
+                </span>
+                <div className="mt-3">
+                  <h2 className="text-base font-black leading-tight text-slate-950">
+                    {t('Soy Cliente', 'Client')}
+                  </h2>
+                  <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-extrabold text-snap-green-dark">
+                    {t('Entrar', 'Sign In')}
+                    <ArrowRight className="h-3 w-3" />
                   </span>
                 </div>
-                <h2 className="mt-5 text-2xl font-black tracking-tight text-white">
-                  {t('Soy Técnico', 'I am a Technician')}
-                </h2>
-              </div>
-              <div className="mt-6 inline-flex items-center gap-2 text-sm font-extrabold text-snap-green">
-                {t('Ingresar PIN de Técnico', 'Enter Technician PIN')}
-                <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" />
-              </div>
-            </button>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setError(null);
+                  setPin('');
+                  setStep('tech_pin');
+                }}
+                className="flex flex-col justify-between rounded-2xl border-2 border-slate-200 bg-slate-950 p-3.5 text-left text-white transition active:scale-[0.98]"
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-snap-green/20 text-snap-green">
+                    <Wrench className="h-5 w-5" />
+                  </span>
+                  <span className="inline-flex items-center gap-0.5 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold text-snap-green">
+                    <KeyRound className="h-2.5 w-2.5" />
+                    PIN
+                  </span>
+                </div>
+                <div className="mt-3">
+                  <h2 className="text-base font-black leading-tight text-white">
+                    {t('Soy Técnico', 'Technician')}
+                  </h2>
+                  <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-extrabold text-snap-green">
+                    {t('Ingresar PIN', 'Enter PIN')}
+                    <ArrowRight className="h-3 w-3" />
+                  </span>
+                </div>
+              </button>
+            </div>
+
+            {/* Sello 90 días compacto desplegable */}
+            <WarrantySeal90Days />
           </div>
 
-          {/* Sello oficial de 90 días de garantía */}
-          <WarrantySeal90Days />
-        </div>
+          {/* Diseño completo de escritorio (>= 768px — 100% intacto en PC) */}
+          <div className="hidden w-full rounded-[2rem] border border-slate-200 bg-white p-10 shadow-kickoff md:block">
+            <div className="mx-auto max-w-xl text-center">
+              <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-snap-green text-slate-950 shadow-sm">
+                <Zap className="h-6 w-6 fill-slate-950" />
+              </span>
+              <p className="mt-4 text-xs font-extrabold uppercase tracking-widest text-slate-950">
+                {t('Bienvenido a', 'Welcome to')}{' '}
+                <span className="normal-case tracking-tight">
+                  Univers<span className="text-snap-green-dark">Solder</span>
+                </span>
+              </p>
+              <h1 className="mt-2 text-4xl font-black tracking-tight text-slate-950">
+                {t('¿Cómo deseas ingresar?', 'How would you like to sign in?')}
+              </h1>
+            </div>
+
+            {/* Opción destacada: Cotizar Reparación directo sin crear cuenta previa */}
+            <Link
+              href="/diagnose?quote=1"
+              className="quote-hero-card group mt-7 flex items-center justify-between gap-4 rounded-3xl border-2 border-snap-green p-7 text-left shadow-sm transition hover:border-snap-green-dark hover:shadow-kickoff-hover"
+            >
+              <div className="flex items-center gap-4">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-snap-green text-slate-950 shadow-sm transition group-hover:bg-snap-green-dark group-hover:text-white">
+                  <Camera className="h-6 w-6" />
+                </span>
+                <h2 className="text-2xl font-black tracking-tight text-slate-950">
+                  {t('Cotizar mi Equipo', 'Get a Repair Quote')}
+                </h2>
+              </div>
+              <span className="inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl bg-snap-green px-5 py-3 text-sm font-extrabold text-slate-950 shadow-sm transition group-hover:bg-snap-green-dark group-hover:text-white">
+                {t('Cotizar Ahora', 'Get a Quote')}
+                <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" />
+              </span>
+            </Link>
+
+            <div className="mt-4 grid gap-4 md:grid-cols-2">
+              {/* Tarjeta 1: Soy Cliente */}
+              <button
+                type="button"
+                onClick={() => {
+                  setError(null);
+                  setStep('client_auth');
+                }}
+                className="group flex flex-col justify-between rounded-3xl border-2 border-slate-200 bg-white p-7 text-left transition hover:border-snap-green hover:bg-snap-green-soft/40 hover:shadow-kickoff-hover"
+              >
+                <div>
+                  <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-snap-green-soft text-snap-green-dark transition group-hover:bg-snap-green group-hover:text-slate-950">
+                    <UserIcon className="h-6 w-6" />
+                  </span>
+                  <h2 className="mt-5 text-2xl font-black tracking-tight text-slate-950">
+                    {t('Soy Cliente', 'I am a Client')}
+                  </h2>
+                </div>
+                <div className="mt-6 inline-flex items-center gap-2 text-sm font-extrabold text-snap-green-dark">
+                  {t('Entrar al Portal de Clientes', 'Enter Client Portal')}
+                  <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" />
+                </div>
+              </button>
+
+              {/* Tarjeta 2: Soy Técnico / Admin Máster */}
+              <button
+                type="button"
+                onClick={() => {
+                  setError(null);
+                  setPin('');
+                  setStep('tech_pin');
+                }}
+                className="group flex flex-col justify-between rounded-3xl border-2 border-slate-200 bg-slate-950 p-7 text-left text-white transition hover:border-snap-green hover:shadow-kickoff-hover"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-snap-green/20 text-snap-green transition group-hover:bg-snap-green group-hover:text-slate-950">
+                      <Wrench className="h-6 w-6" />
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-3 py-1 text-[11px] font-bold text-snap-green">
+                      <KeyRound className="h-3 w-3" />
+                      {t('PIN 6 Dígitos', '6-Digit PIN')}
+                    </span>
+                  </div>
+                  <h2 className="mt-5 text-2xl font-black tracking-tight text-white">
+                    {t('Soy Técnico', 'I am a Technician')}
+                  </h2>
+                </div>
+                <div className="mt-6 inline-flex items-center gap-2 text-sm font-extrabold text-snap-green">
+                  {t('Ingresar PIN de Técnico', 'Enter Technician PIN')}
+                  <ArrowRight className="h-4 w-4 transition group-hover:translate-x-1" />
+                </div>
+              </button>
+            </div>
+
+            {/* Sello oficial de 90 días de garantía */}
+            <WarrantySeal90Days />
+          </div>
+        </>
       )}
 
       {/* ================= PASO 2A: CLIENTE ================= */}

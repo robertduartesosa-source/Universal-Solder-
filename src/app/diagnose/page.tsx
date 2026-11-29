@@ -8,8 +8,8 @@ export default function DiagnosePage() {
   const { t } = useLanguage();
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
-      <div className="no-print">
+    <div className="mx-auto max-w-4xl space-y-4 md:space-y-6">
+      <div className="no-print hidden md:block">
         <h1 className="text-3xl font-black tracking-tight text-slate-950">
           {t('Cotizar Reparación', 'Repair Quote')}
         </h1>

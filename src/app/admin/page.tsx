@@ -39,6 +39,7 @@ import OrderHistoryAndCommentsPanel from '@/components/OrderHistoryAndCommentsPa
 import OrderPinActionModal from '@/components/OrderPinActionModal';
 import OrderReceiptAndWarranty from '@/components/OrderReceiptAndWarranty';
 import PendingQuotesSection from '@/components/PendingQuotesSection';
+import { MobileSegmentedTabs } from '@/components/MobileAppPrimitives';
 import RepairPhotosTechnicianControl from '@/components/RepairPhotosTechnicianControl';
 import TechnicianDiagnosticBuilder from '@/components/TechnicianDiagnosticBuilder';
 import WarrantyScanBanner from '@/components/WarrantyScanBanner';
@@ -160,6 +161,7 @@ function AdminWorkshopContent() {
   const [scanInput, setScanInput] = useState('');
   const [claimFilter, setClaimFilter] = useState<'ALL' | 'AVAILABLE' | 'CLAIMED'>('ALL');
   const [stageFilter, setStageFilter] = useState<OrderStage | 'ALL'>('ALL');
+  const [mobileWorkshopTab, setMobileWorkshopTab] = useState<'quotes' | 'queue' | 'workspace'>('queue');
 
   const [selectedTechId, setSelectedTechId] = useState('');
   const [claimingOrAssigning, setClaimingOrAssigning] = useState(false);
@@ -456,6 +458,7 @@ function AdminWorkshopContent() {
         }
         setWarrantyHighlighted(isWarrantyScan);
         setScanInput(isWarrantyScan ? cleaned : res.order.orderNumber);
+        setMobileWorkshopTab('workspace');
         setFeedback({
           type: 'success',
           text: isOtherTechOrder
@@ -877,82 +880,117 @@ function AdminWorkshopContent() {
   ];
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <div className="space-y-4 md:space-y-6">
+      <div className="hidden flex-wrap items-end justify-between gap-4 md:flex">
         <h1 className="text-3xl font-black tracking-tight text-slate-950">
           {t('Portal de Taller', 'Workshop Portal')}
         </h1>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      {/* KPIs: 4 pastillas compactas en 1 fila en móvil (< 768px), 4 tarjetas en escritorio */}
+      <div className="grid grid-cols-4 gap-1.5 md:gap-3">
         {kpis.map((kpi) => (
           <button
             key={kpi.key}
             type="button"
-            onClick={kpi.onClick}
+            onClick={() => {
+              kpi.onClick();
+              setMobileWorkshopTab('queue');
+            }}
             aria-pressed={kpi.active}
-            className={`cursor-pointer rounded-2xl border p-4 text-left shadow-kickoff transition ${
+            className={`cursor-pointer rounded-2xl border p-2.5 text-center shadow-kickoff transition md:p-4 md:text-left ${
               kpi.active
                 ? 'border-snap-green bg-snap-green-soft/60 ring-2 ring-snap-green/25'
                 : 'border-slate-200 bg-white hover:border-snap-green/70 hover:shadow-kickoff-hover'
             }`}
           >
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            <p className="truncate text-[9px] font-bold uppercase tracking-wider text-slate-400 md:text-[11px]">
               {kpi.label}
             </p>
-            <p className="mt-1 text-2xl font-black text-slate-950">{kpi.value}</p>
+            <p className="mt-0.5 text-lg font-black text-slate-950 md:mt-1 md:text-2xl">
+              {kpi.value}
+            </p>
           </button>
         ))}
       </div>
 
-      {/* Sección grande de Cotizaciones Pendientes (atajo online de inicio) con notificaciones del navegador */}
-      <PendingQuotesSection
-        quotes={pendingQuoteOrders}
-        loading={loadingOrders}
-        selectedOrderNumber={activeOrder?.orderNumber}
-        isTech={isTech}
-        currentUserId={user?.id}
-        claimingOrderNumber={claimingQuoteOrderNum}
-        notificationPermission={notificationPermission}
-        alertsEnabled={alertsEnabled}
-        recentIncomingQuotes={recentIncomingQuotes}
-        onEnableNotifications={() => void handleEnableBrowserNotifications()}
-        onToggleAlertsEnabled={handleToggleAlertsEnabled}
-        onTestNotification={handleTestBrowserNotification}
-        onDismissIncoming={(orderNum) =>
-          setRecentIncomingQuotes((prev) =>
-            prev.filter((item) => item.orderNumber !== orderNum)
-          )
-        }
-        onSelectQuote={(quoteOrder) => focusOrderInWorkspace(quoteOrder)}
-        onClaimAndOpenQuote={(quoteOrder) => {
-          void (async () => {
-            setClaimingQuoteOrderNum(quoteOrder.orderNumber);
-            try {
-              await handleClaimOrder(quoteOrder);
-              setTimeout(() => {
-                workspacePanelRef.current?.scrollIntoView({
-                  behavior: 'smooth',
-                  block: 'start',
-                });
-              }, 60);
-            } finally {
-              setClaimingQuoteOrderNum(null);
-            }
-          })();
-        }}
+      {/* Pestañas nativas de Taller SOLO en teléfono (< 768px) para evitar scroll infinito */}
+      <MobileSegmentedTabs
+        activeKey={mobileWorkshopTab}
+        onChange={setMobileWorkshopTab}
+        tabs={[
+          {
+            key: 'quotes',
+            label: t('Cotizar', 'Quotes'),
+            count: pendingQuoteOrders.length,
+            highlight: pendingQuoteOrders.some((q) => q.evaluationStatus === 'PENDING_EVALUATION'),
+          },
+          {
+            key: 'queue',
+            label: t('Cola', 'Queue'),
+            count: workshopOrders.length,
+          },
+          {
+            key: 'workspace',
+            label: activeOrder ? activeOrder.orderNumber.slice(-5) : t('Orden', 'Order'),
+          },
+        ]}
       />
 
-      <div className="rounded-3xl border-2 border-snap-green bg-snap-green-soft/50 p-4 sm:p-5">
+      {/* Sección grande de Cotizaciones Pendientes (pestaña 'quotes' en móvil, siempre visible en PC) */}
+      <div className={mobileWorkshopTab === 'quotes' ? 'block' : 'hidden md:block'}>
+        <PendingQuotesSection
+          quotes={pendingQuoteOrders}
+          loading={loadingOrders}
+          selectedOrderNumber={activeOrder?.orderNumber}
+          isTech={isTech}
+          currentUserId={user?.id}
+          claimingOrderNumber={claimingQuoteOrderNum}
+          notificationPermission={notificationPermission}
+          alertsEnabled={alertsEnabled}
+          recentIncomingQuotes={recentIncomingQuotes}
+          onEnableNotifications={() => void handleEnableBrowserNotifications()}
+          onToggleAlertsEnabled={handleToggleAlertsEnabled}
+          onTestNotification={handleTestBrowserNotification}
+          onDismissIncoming={(orderNum) =>
+            setRecentIncomingQuotes((prev) =>
+              prev.filter((item) => item.orderNumber !== orderNum)
+            )
+          }
+          onSelectQuote={(quoteOrder) => {
+            setMobileWorkshopTab('workspace');
+            focusOrderInWorkspace(quoteOrder);
+          }}
+          onClaimAndOpenQuote={(quoteOrder) => {
+            void (async () => {
+              setClaimingQuoteOrderNum(quoteOrder.orderNumber);
+              try {
+                await handleClaimOrder(quoteOrder);
+                setMobileWorkshopTab('workspace');
+                setTimeout(() => {
+                  workspacePanelRef.current?.scrollIntoView({
+                    behavior: 'smooth',
+                    block: 'start',
+                  });
+                }, 60);
+              } finally {
+                setClaimingQuoteOrderNum(null);
+              }
+            })();
+          }}
+        />
+      </div>
+
+      <div className="rounded-2xl border-2 border-snap-green bg-snap-green-soft/50 p-3 md:rounded-3xl md:p-5">
         <form
           onSubmit={(e) => {
             e.preventDefault();
             void handleBarcodeLookup(scanInput, 'BARCODE_SCANNER');
           }}
-          className="flex flex-col gap-3 sm:flex-row"
+          className="flex flex-row gap-2 md:gap-3"
         >
           <div className="relative flex-1">
-            <ScanBarcode className="pointer-events-none absolute left-4 top-3.5 h-5 w-5 text-snap-green-dark" />
+            <ScanBarcode className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-snap-green-dark md:left-4 md:top-3.5 md:h-5 md:w-5" />
             <input
               ref={scanInputRef}
               type="text"
@@ -960,10 +998,10 @@ function AdminWorkshopContent() {
               value={scanInput}
               onChange={(e) => handleScanInputChange(e.target.value)}
               placeholder={t(
-                'Buscar o escanear CUALQUIER orden (SFX-...), garantía (WAR-...) o guía UPS...',
-                'Search or scan ANY order (SFX-...), warranty (WAR-...), or UPS tracking...'
+                'Buscar o escanear SFX-..., WAR-... o UPS...',
+                'Search or scan SFX-..., WAR-..., or UPS...'
               )}
-              className="w-full rounded-2xl border border-snap-green-border bg-white py-3.5 pl-12 pr-10 font-mono text-sm uppercase text-slate-950 outline-none focus:border-snap-green focus:ring-2 focus:ring-snap-green/30"
+              className="w-full rounded-xl border border-snap-green-border bg-white py-2.5 pl-10 pr-9 font-mono text-xs uppercase text-slate-950 outline-none focus:border-snap-green focus:ring-2 focus:ring-snap-green/30 md:rounded-2xl md:py-3.5 md:pl-12 md:pr-10 md:text-sm"
             />
             {scanInput && (
               <button
@@ -973,7 +1011,7 @@ function AdminWorkshopContent() {
                   scanInputRef.current?.focus();
                 }}
                 aria-label={t('Limpiar búsqueda', 'Clear search')}
-                className="absolute right-3 top-3 inline-flex h-7 w-7 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                className="absolute right-2 top-2 inline-flex h-7 w-7 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 md:right-3 md:top-3"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -981,10 +1019,10 @@ function AdminWorkshopContent() {
           </div>
           <button
             type="submit"
-            className="inline-flex items-center justify-center gap-2 rounded-2xl bg-slate-950 px-6 py-3.5 text-sm font-extrabold text-white transition hover:bg-snap-green hover:text-slate-950"
+            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-slate-950 px-3.5 py-2.5 text-xs font-extrabold text-white transition hover:bg-snap-green hover:text-slate-950 md:gap-2 md:rounded-2xl md:px-6 md:py-3.5 md:text-sm"
           >
             <Search className="h-4 w-4" />
-            {t('Cargar Orden', 'Load Order')}
+            <span className="hidden sm:inline">{t('Cargar Orden', 'Load Order')}</span>
           </button>
         </form>
 
@@ -1002,7 +1040,11 @@ function AdminWorkshopContent() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-12">
-        <div className="space-y-3 lg:col-span-5">
+        <div
+          className={`${
+            mobileWorkshopTab === 'queue' ? 'block' : 'hidden md:block'
+          } space-y-3 lg:col-span-5`}
+        >
           {/* Filtro rápido Disponible / Reclamada */}
           <div className="flex flex-wrap items-center gap-1.5">
             <button
@@ -1088,6 +1130,10 @@ function AdminWorkshopContent() {
                       setWarrantyHighlighted(false);
                       setShowReceiptAndWarranty(false);
                       setFeedback(null);
+                      setMobileWorkshopTab('workspace');
+                      if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }
                     }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
@@ -1096,6 +1142,7 @@ function AdminWorkshopContent() {
                         setWarrantyHighlighted(false);
                         setShowReceiptAndWarranty(false);
                         setFeedback(null);
+                        setMobileWorkshopTab('workspace');
                       }
                     }}
                     className={`w-full cursor-pointer rounded-2xl border p-4 text-left transition ${
@@ -1275,7 +1322,29 @@ function AdminWorkshopContent() {
           </div>
         </div>
 
-        <div ref={workspacePanelRef} id="workshop-order-workspace" className="lg:col-span-7">
+        <div
+          ref={workspacePanelRef}
+          id="workshop-order-workspace"
+          className={`${
+            mobileWorkshopTab === 'workspace' ? 'block' : 'hidden md:block'
+          } lg:col-span-7`}
+        >
+          {/* Barra compacta de retorno SOLO en teléfono (< 768px) */}
+          <div className="mb-3 flex items-center justify-between gap-2 md:hidden">
+            <button
+              type="button"
+              onClick={() => setMobileWorkshopTab('queue')}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-extrabold text-slate-800 shadow-sm active:scale-95"
+            >
+              <ArrowLeft className="h-3.5 w-3.5 text-snap-green-dark" />
+              {t('Volver a Cola', 'Back to Queue')}
+            </button>
+            {activeOrder && (
+              <span className="font-mono text-xs font-black text-slate-500">
+                {activeOrder.orderNumber}
+              </span>
+            )}
+          </div>
           {!activeOrder ? (
             <div className="rounded-3xl border border-dashed border-slate-300 bg-slate-50 p-12 text-center text-sm text-slate-500">
               {t(

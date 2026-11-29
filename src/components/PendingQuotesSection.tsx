@@ -109,7 +109,7 @@ export default function PendingQuotesSection({
   return (
     <section
       aria-label={t('Cotizaciones Pendientes', 'Pending Quotes')}
-      className="rounded-3xl border-2 border-snap-green-border bg-white p-5 shadow-kickoff sm:p-6"
+      className="rounded-3xl border-2 border-snap-green-border bg-white p-4 shadow-kickoff md:p-6"
     >
       {/* Cabecera grande con contadores y control de Notificaciones del Navegador */}
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4">
@@ -252,8 +252,8 @@ export default function PendingQuotesSection({
         </div>
       )}
 
-      {/* Sub-filtros de Cotizaciones Pendientes */}
-      <div className="mt-4 flex flex-wrap items-center gap-1.5">
+      {/* Sub-filtros de Cotizaciones Pendientes (deslizable horizontal en móvil) */}
+      <div className="no-scrollbar mt-4 flex items-center gap-1.5 overflow-x-auto pb-1 md:flex-wrap md:overflow-visible md:pb-0">
         <button
           type="button"
           onClick={() => setSubFilter('ALL')}

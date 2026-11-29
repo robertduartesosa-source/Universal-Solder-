@@ -21,6 +21,7 @@ import {
   XCircle,
   ShieldCheck,
   UserCheck,
+  ChevronDown,
 } from 'lucide-react';
 import {
   DEVICE_CATEGORIES,
@@ -41,6 +42,7 @@ import AuthModal from './AuthModal';
 import FulfillmentMethodSelector, {
   type FulfillmentFormState,
 } from './FulfillmentMethodSelector';
+import { MobileCollapsibleCard } from './MobileAppPrimitives';
 import RepairPlanShowcase from './RepairPlanShowcase';
 import WorkshopEvaluationAnimation from './WorkshopEvaluationAnimation';
 import type {
@@ -106,6 +108,7 @@ export default function DeviceCaptureWizard() {
   const [brand, setBrand] = useState('');
   const [model, setModel] = useState('');
   const [serialNumber, setSerialNumber] = useState('');
+  const [showMobileSerial, setShowMobileSerial] = useState(false);
   const [issueDescription, setIssueDescription] = useState('');
   const [photos, setPhotos] = useState<string[]>([]);
 
@@ -740,16 +743,33 @@ export default function DeviceCaptureWizard() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="no-print rounded-3xl border border-slate-200 bg-white p-4 shadow-kickoff">
-        <div className="grid grid-cols-4 gap-2">
+    <div className="space-y-4 md:space-y-6">
+      <div className="no-print rounded-2xl border border-slate-200 bg-white p-3.5 shadow-kickoff md:rounded-3xl md:p-4">
+        {/* Indicador compacto de barra de progreso SOLO en teléfono (< 768px) */}
+        <div className="md:hidden">
+          <div className="flex items-center justify-between text-xs font-extrabold">
+            <span className="text-slate-950">
+              {t('Paso', 'Step')} {step}/4 · {stepsMeta[Math.max(0, Math.min(3, step - 1))].title}
+            </span>
+            <span className="text-snap-green-dark">{Math.round((step / 4) * 100)}%</span>
+          </div>
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+            <div
+              className="h-full rounded-full bg-snap-green transition-all duration-300"
+              style={{ width: `${Math.round((step / 4) * 100)}%` }}
+            />
+          </div>
+        </div>
+
+        {/* Pasos horizontales de escritorio (>= 768px — 100% intactos en PC) */}
+        <div className="hidden grid-cols-4 gap-2 md:grid">
           {stepsMeta.map((s) => {
             const active = step === s.num;
             const done = step > s.num;
             return (
               <div
                 key={s.num}
-                className="flex flex-col items-center text-center sm:flex-row sm:gap-2.5 sm:text-left"
+                className="flex flex-row items-center gap-2.5 text-left"
               >
                 <span
                   className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-extrabold transition ${
@@ -763,7 +783,7 @@ export default function DeviceCaptureWizard() {
                   {done ? <CheckCircle2 className="h-4 w-4" /> : s.num}
                 </span>
                 <span
-                  className={`mt-1 text-[11px] font-bold sm:mt-0 sm:text-xs ${
+                  className={`text-xs font-bold ${
                     active || done ? 'text-slate-900' : 'text-slate-400'
                   }`}
                 >
@@ -785,13 +805,14 @@ export default function DeviceCaptureWizard() {
       {step === 1 && (
         <form
           onSubmit={handleSubmitForEvaluation}
-          className="space-y-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-kickoff sm:p-8"
+          className="space-y-4 rounded-3xl border border-slate-200 bg-white p-4 shadow-kickoff md:space-y-6 md:p-8"
         >
-          <h2 className="text-2xl font-extrabold tracking-tight text-slate-950">
+          <h2 className="text-lg font-extrabold tracking-tight text-slate-950 md:text-2xl">
             {t('¿Qué equipo deseas reparar?', 'Which device needs repair?')}
           </h2>
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+          {/* Categorías: carrusel compacto horizontal en móvil (< 768px), grilla 5 cols en PC */}
+          <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1 md:mx-0 md:grid md:grid-cols-5 md:gap-3 md:overflow-visible md:px-0 md:pb-0">
             {DEVICE_CATEGORIES.map((item) => {
               const selected = category === item.key;
               return (
@@ -799,16 +820,16 @@ export default function DeviceCaptureWizard() {
                   key={item.key}
                   type="button"
                   onClick={() => setCategory(item.key)}
-                  className={`rounded-2xl border p-3.5 text-left transition ${
+                  className={`shrink-0 rounded-2xl border px-3.5 py-2.5 text-left transition md:shrink md:p-3.5 ${
                     selected
                       ? 'border-snap-green bg-snap-green-soft ring-2 ring-snap-green/25'
                       : 'border-slate-200 bg-white hover:border-slate-300'
                   }`}
                 >
-                  <p className="text-sm font-extrabold text-slate-950">
+                  <p className="whitespace-nowrap text-xs font-extrabold text-slate-950 md:whitespace-normal md:text-sm">
                     {locale === 'en' ? item.labelEn : item.label}
                   </p>
-                  <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-slate-500">
+                  <p className="mt-1 hidden line-clamp-2 text-[11px] leading-snug text-slate-500 md:block">
                     {item.examples}
                   </p>
                 </button>
@@ -816,9 +837,9 @@ export default function DeviceCaptureWizard() {
             })}
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 md:gap-4">
             <div>
-              <label className="mb-1.5 block text-xs font-bold text-slate-700">
+              <label className="mb-1 block text-xs font-bold text-slate-700 md:mb-1.5">
                 {t('Marca *', 'Brand *')}
               </label>
               <input
@@ -826,12 +847,12 @@ export default function DeviceCaptureWizard() {
                 required
                 value={brand}
                 onChange={(e) => setBrand(e.target.value)}
-                placeholder="Sony, Apple, ASUS, LG"
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-snap-green focus:ring-2 focus:ring-snap-green/20"
+                placeholder="Sony, Apple, ASUS"
+                className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-snap-green focus:ring-2 focus:ring-snap-green/20 md:px-3.5"
               />
             </div>
             <div>
-              <label className="mb-1.5 block text-xs font-bold text-slate-700">
+              <label className="mb-1 block text-xs font-bold text-slate-700 md:mb-1.5">
                 {t('Modelo exacto *', 'Exact Model *')}
               </label>
               <input
@@ -839,30 +860,42 @@ export default function DeviceCaptureWizard() {
                 required
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
-                placeholder="PS5 Slim, MacBook Pro M3"
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-snap-green focus:ring-2 focus:ring-snap-green/20"
+                placeholder="PS5 Slim, MacBook"
+                className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-snap-green focus:ring-2 focus:ring-snap-green/20 md:px-3.5"
               />
             </div>
-            <div>
-              <label className="mb-1.5 block text-xs font-bold text-slate-700">
+            <div className="col-span-2 md:col-span-1">
+              <button
+                type="button"
+                onClick={() => setShowMobileSerial((v) => !v)}
+                className="mb-1 inline-flex items-center gap-1 text-xs font-bold text-slate-500 md:hidden"
+              >
+                <ChevronDown
+                  className={`h-3.5 w-3.5 transition-transform ${showMobileSerial ? 'rotate-180' : ''}`}
+                />
+                {t('Número de serie (opcional)', 'Serial Number (optional)')}
+              </button>
+              <label className="mb-1.5 hidden text-xs font-bold text-slate-700 md:block">
                 {t('Número de serie (opcional)', 'Serial Number (optional)')}
               </label>
-              <input
-                type="text"
-                value={serialNumber}
-                onChange={(e) => setSerialNumber(e.target.value)}
-                placeholder="CFI-2015 / C02..."
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-snap-green focus:ring-2 focus:ring-snap-green/20"
-              />
+              <div className={`${showMobileSerial || serialNumber ? 'block' : 'hidden'} md:block`}>
+                <input
+                  type="text"
+                  value={serialNumber}
+                  onChange={(e) => setSerialNumber(e.target.value)}
+                  placeholder="CFI-2015 / C02..."
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-snap-green focus:ring-2 focus:ring-snap-green/20 md:px-3.5"
+                />
+              </div>
             </div>
           </div>
 
-          <div className="space-y-3">
+          <div className="space-y-2.5 md:space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="text-xs font-bold text-slate-700">
                 {t(
-                  'Fotos del daño (hasta 4 imágenes · opcional)',
-                  'Damage photos (up to 4 images · optional)'
+                  'Fotos del daño (hasta 4 · opcional)',
+                  'Damage photos (up to 4 · optional)'
                 )}
               </label>
               <span className="text-xs font-semibold text-slate-400">
@@ -870,21 +903,21 @@ export default function DeviceCaptureWizard() {
               </span>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-2 gap-2.5 md:gap-3">
               <button
                 type="button"
                 onClick={liveCameraOpen ? stopLiveCamera : startLiveCamera}
-                className="flex items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-snap-green-border bg-snap-green-soft/60 px-4 py-4 text-sm font-bold text-snap-green-dark transition hover:border-snap-green hover:bg-snap-green-soft"
+                className="flex items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-snap-green-border bg-snap-green-soft/60 px-3 py-3 text-xs font-bold text-snap-green-dark transition hover:border-snap-green hover:bg-snap-green-soft md:gap-2 md:px-4 md:py-4 md:text-sm"
               >
-                <Camera className="h-5 w-5" />
+                <Camera className="h-4 w-4 shrink-0 md:h-5 md:w-5" />
                 {liveCameraOpen
-                  ? t('Cerrar Cámara en Vivo', 'Close Live Camera')
-                  : t('Abrir Cámara en Vivo', 'Open Live Camera')}
+                  ? t('Cerrar Cámara', 'Close Camera')
+                  : t('Cámara en Vivo', 'Live Camera')}
               </button>
 
-              <label className="flex cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50 px-4 py-4 text-sm font-bold text-slate-700 transition hover:border-snap-green hover:text-snap-green-dark">
-                <Upload className="h-5 w-5" />
-                {t('Subir / Tomar Foto (Móvil)', 'Upload / Take Photo (Mobile)')}
+              <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50 px-3 py-3 text-xs font-bold text-slate-700 transition hover:border-snap-green hover:text-snap-green-dark md:gap-2 md:px-4 md:py-4 md:text-sm">
+                <Upload className="h-4 w-4 shrink-0 md:h-5 md:w-5" />
+                {t('Subir / Foto', 'Upload / Photo')}
                 <input
                   type="file"
                   accept="image/*"
@@ -1207,11 +1240,21 @@ export default function DeviceCaptureWizard() {
               )}
             </div>
 
-            <RepairPlanShowcase
-              diagnostic={activeOrder.diagnostic}
-              device={activeOrder.device}
-              deviceLabel={`${getCategoryLabel(activeOrder.device.category, locale)} · ${activeOrder.device.brand} ${activeOrder.device.model}`}
-            />
+            <MobileCollapsibleCard
+              title={t('Plan y Pasos de Reparación', 'Repair Plan & Steps')}
+              icon={
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-snap-green-soft text-snap-green-dark">
+                  <ClipboardCheck className="h-4 w-4" />
+                </span>
+              }
+              className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 md:rounded-none md:border-0 md:bg-transparent md:p-0"
+            >
+              <RepairPlanShowcase
+                diagnostic={activeOrder.diagnostic}
+                device={activeOrder.device}
+                deviceLabel={`${getCategoryLabel(activeOrder.device.category, locale)} · ${activeOrder.device.brand} ${activeOrder.device.model}`}
+              />
+            </MobileCollapsibleCard>
 
             {/* Botones de decisión del cliente: Continuar a la entrega o Rechazar oferta */}
             <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-2 sm:flex-row sm:items-center sm:justify-between">

@@ -37,7 +37,7 @@ import {
 } from '@/lib/maintenance';
 import { isWarrantyKey, normalizeOrderKey } from '@/lib/order-key';
 import { localizeDiagnosticForDisplay } from '@/lib/repair-plan';
-import { getCategoryLabel, getDisplayTechnicianName } from '@/lib/stages';
+import { getCategoryLabel, getDisplayTechnicianName, getStageProgress } from '@/lib/stages';
 import {
   DEFAULT_WORKSHOP_ADDRESS,
   formatWorkshopCityStateZip,
@@ -53,6 +53,10 @@ import { useAuth } from '@/components/AuthProvider';
 import { useLanguage } from '@/components/LanguageProvider';
 import FulfillmentSceneAnimation from '@/components/FulfillmentSceneAnimation';
 import LocalPickupVoucher from '@/components/LocalPickupVoucher';
+import {
+  MobileCollapsibleCard,
+  MobileSegmentedTabs,
+} from '@/components/MobileAppPrimitives';
 import OrderReceiptAndWarranty from '@/components/OrderReceiptAndWarranty';
 import RepairBeforeAfterGallery from '@/components/RepairBeforeAfterGallery';
 import RepairPlanShowcase from '@/components/RepairPlanShowcase';
@@ -79,6 +83,7 @@ export default function OrderTrackingDetailPage() {
   const [showUpsLabel, setShowUpsLabel] = useState(false);
   const [showReceiptAndWarranty, setShowReceiptAndWarranty] = useState(false);
   const [showPickupVoucher, setShowPickupVoucher] = useState(false);
+  const [mobileTab, setMobileTab] = useState<'status' | 'details'>('status');
   const [togglingRecurring, setTogglingRecurring] = useState(false);
   const [recurringMsg, setRecurringMsg] = useState<string | null>(null);
   const [copiedOrderNum, setCopiedOrderNum] = useState(false);
@@ -299,12 +304,114 @@ export default function OrderTrackingDetailPage() {
 
   const canChangeFulfillment = canClientChangeFulfillment(order);
   const upsTrackingSubmitted = Boolean(order.upsDispatch?.trackingNumber?.trim());
+  const stageProgress = getStageProgress(order.currentStage, order.fulfillmentMethod);
+  const mobileProgressPct = order.deliveryConfirmation?.confirmed
+    ? 100
+    : Math.round((stageProgress.stepNumber / Math.max(1, stageProgress.total)) * 100);
 
   const changeDeliveryHref = `/diagnose?order=${encodeURIComponent(order.orderNumber)}&editDelivery=1`;
 
   return (
-    <div className="space-y-6">
-      <div className="no-print flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-4 md:space-y-6">
+      {/* Encabezado compacto + acciones horizontales + pestañas EXCLUSIVOS para teléfono (< 768px) */}
+      <div className="no-print space-y-3 md:hidden">
+        <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-kickoff">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void handleCopyOrderNumber(order.orderNumber)}
+                  className="inline-flex items-center gap-1 rounded-full bg-slate-950 px-2.5 py-0.5 font-mono text-[11px] font-bold text-snap-green"
+                >
+                  {order.orderNumber}
+                  {copiedOrderNum ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                </button>
+                <span className="rounded-full bg-snap-green-soft px-2 py-0.5 text-[10px] font-extrabold text-snap-green-dark">
+                  {order.deliveryConfirmation?.confirmed
+                    ? t('Finalizado', 'Completed')
+                    : `${t('Etapa', 'Stage')} ${stageProgress.stepNumber}/${stageProgress.total}`}
+                </span>
+              </div>
+              <h1 className="mt-1.5 truncate text-base font-black text-slate-950">
+                {order.device.brand} {order.device.model}
+              </h1>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadOrder()}
+              aria-label={t('Actualizar', 'Refresh')}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 active:scale-90"
+            >
+              <RefreshCw className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+            <div
+              className="h-full rounded-full bg-snap-green transition-all"
+              style={{ width: `${mobileProgressPct}%` }}
+            />
+          </div>
+
+          {/* Acciones rápidas en carrusel horizontal */}
+          <div className="no-scrollbar mt-3 flex gap-1.5 overflow-x-auto pb-0.5">
+            {canChangeFulfillment && (
+              <Link
+                href={changeDeliveryHref}
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-300 bg-slate-50 px-3 py-1.5 text-[11px] font-bold text-slate-900"
+              >
+                <ArrowLeft className="h-3 w-3 text-snap-green-dark" />
+                {t('Cambiar Entrega', 'Change Delivery')}
+              </Link>
+            )}
+            {(isOrderWarrantyAndReceiptUnlocked(order) || lookupType === 'WARRANTY') && (
+              <button
+                type="button"
+                onClick={() => setShowReceiptAndWarranty((v) => !v)}
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-300 bg-slate-50 px-3 py-1.5 text-[11px] font-bold text-slate-900"
+              >
+                <Receipt className="h-3 w-3 text-snap-green-dark" />
+                {showReceiptAndWarranty
+                  ? t('Ocultar Recibo', 'Hide Receipt')
+                  : t('Recibo y Garantía', 'Receipt & Warranty')}
+              </button>
+            )}
+            {order.fulfillmentMethod === 'LOCAL_PICKUP' && order.localPickup && (
+              <button
+                type="button"
+                onClick={() => setShowPickupVoucher((v) => !v)}
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-snap-green bg-snap-green-soft px-3 py-1.5 text-[11px] font-bold text-snap-green-dark"
+              >
+                <Printer className="h-3 w-3" />
+                {showPickupVoucher ? t('Ocultar Comprob.', 'Hide Voucher') : t('Comprobante', 'Voucher')}
+              </button>
+            )}
+            {order.shippingLabel && (
+              <button
+                type="button"
+                onClick={() => setShowUpsLabel((v) => !v)}
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-snap-green bg-snap-green-soft px-3 py-1.5 text-[11px] font-bold text-snap-green-dark"
+              >
+                <Printer className="h-3 w-3" />
+                {showUpsLabel ? t('Ocultar UPS', 'Hide UPS') : t('Etiqueta UPS', 'UPS Label')}
+              </button>
+            )}
+          </div>
+        </div>
+
+        <MobileSegmentedTabs
+          activeKey={mobileTab}
+          onChange={setMobileTab}
+          tabs={[
+            { key: 'status', label: t('Progreso en Vivo', 'Live Progress') },
+            { key: 'details', label: t('Equipo y Datos', 'Device & Info') },
+          ]}
+        />
+      </div>
+
+      {/* Barra superior de escritorio (>= 768px — 100% intacta en PC) */}
+      <div className="no-print hidden flex-wrap items-center justify-between gap-3 md:flex">
         <Link
           href="/track"
           className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-slate-950"
@@ -390,8 +497,12 @@ export default function OrderTrackingDetailPage() {
         />
       )}
 
-      <div className="no-print grid gap-6 lg:grid-cols-12">
-        <div className="space-y-6 lg:col-span-8">
+      <div className="no-print grid gap-4 md:gap-6 lg:grid-cols-12">
+        <div
+          className={`${
+            mobileTab === 'status' ? 'block' : 'hidden'
+          } space-y-4 md:block md:space-y-6 lg:col-span-8`}
+        >
           {/* Anuncio Final "Entregado / Finalizado" (solo cuando el taller confirma la entrega final) */}
           {order.deliveryConfirmation?.confirmed && (
             <div className="rounded-3xl border-2 border-snap-green bg-slate-50 p-5 shadow-kickoff">
@@ -1216,18 +1327,37 @@ export default function OrderTrackingDetailPage() {
                 </div>
               );
             })()}
-          <TrackingPipeline order={order} onOrderUpdated={setOrder} />
+          <MobileCollapsibleCard
+            title={t('Línea de Tiempo Completa', 'Full Stage Timeline')}
+            badge={
+              <span className="rounded-full bg-snap-green-soft px-2 py-0.5 text-[10px] font-extrabold text-snap-green-dark">
+                {stageProgress.stepNumber}/{stageProgress.total}
+              </span>
+            }
+            className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-kickoff md:rounded-none md:border-0 md:bg-transparent md:p-0 md:shadow-none"
+          >
+            <TrackingPipeline order={order} onOrderUpdated={setOrder} />
+          </MobileCollapsibleCard>
           {order.evaluationStatus !== 'PENDING_EVALUATION' && (
-            <RepairPlanShowcase
-              diagnostic={order.diagnostic}
-              device={order.device}
-              deviceLabel={`${getCategoryLabel(order.device.category, locale)} · ${order.device.brand} ${order.device.model}`}
-              showTrustStrip={false}
-            />
+            <MobileCollapsibleCard
+              title={t('Plan Técnico de Reparación', 'Technical Repair Plan')}
+              className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-kickoff md:rounded-none md:border-0 md:bg-transparent md:p-0 md:shadow-none"
+            >
+              <RepairPlanShowcase
+                diagnostic={order.diagnostic}
+                device={order.device}
+                deviceLabel={`${getCategoryLabel(order.device.category, locale)} · ${order.device.brand} ${order.device.model}`}
+                showTrustStrip={false}
+              />
+            </MobileCollapsibleCard>
           )}
         </div>
 
-        <div className="space-y-5 lg:col-span-4">
+        <div
+          className={`${
+            mobileTab === 'details' ? 'block' : 'hidden'
+          } space-y-4 md:block md:space-y-5 lg:col-span-4`}
+        >
           {/* Información del Cliente */}
           <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-kickoff">
             <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">

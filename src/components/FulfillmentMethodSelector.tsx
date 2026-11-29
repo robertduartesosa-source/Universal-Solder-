@@ -125,8 +125,91 @@ export default function FulfillmentMethodSelector({
 
   return (
     <div className="space-y-4">
-      {/* Selector modular de los 3 métodos de envío / entrega */}
-      <div className="grid gap-3 md:grid-cols-3">
+      {/* Selector compacto tipo App Nativa SOLO en teléfono (< 768px) */}
+      <div className="space-y-2.5 md:hidden">
+        <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-slate-200 bg-slate-100 p-1">
+          {[
+            {
+              key: 'UPS_SHIPPING' as FulfillmentMethod,
+              label: 'UPS',
+              enabled: upsEnabled,
+              Icon: Truck,
+            },
+            {
+              key: 'LOCAL_PICKUP' as FulfillmentMethod,
+              label: t('Local', 'Local'),
+              enabled: localEnabled,
+              Icon: MapPin,
+            },
+            {
+              key: 'OMAHA_DROPOFF' as FulfillmentMethod,
+              label: t('Taller', 'Lab'),
+              enabled: workshopEnabled,
+              Icon: Wrench,
+            },
+          ].map(({ key, label, enabled, Icon }) => {
+            const active = enabled && method === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                disabled={!enabled}
+                onClick={() => {
+                  if (enabled) onSelectMethod(key);
+                }}
+                aria-pressed={active}
+                className={`flex flex-col items-center justify-center gap-1 rounded-xl px-2 py-2.5 text-[11px] font-extrabold transition ${
+                  !enabled
+                    ? 'cursor-not-allowed opacity-55 text-slate-500'
+                    : active
+                      ? 'bg-white text-slate-950 shadow-sm ring-1 ring-snap-green'
+                      : 'text-slate-600'
+                }`}
+              >
+                <Icon
+                  className={`h-4 w-4 ${
+                    !enabled
+                      ? 'text-slate-400'
+                      : active
+                        ? 'text-snap-green-dark'
+                        : 'text-slate-500'
+                  }`}
+                />
+                <span>{label}</span>
+                {!enabled && (
+                  <span className="rounded-full bg-red-50 px-1.5 py-0.5 text-[9px] font-black text-red-700">
+                    {t('No disp.', 'Unavail.')}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Estado rápido de métodos no disponibles o dirección del taller en móvil */}
+        {(!upsEnabled || !localEnabled || !workshopEnabled) && (
+          <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[11px] font-bold text-red-700">
+            {t('No disponible por el momento:', 'Not available right now:')}{' '}
+            {[
+              !upsEnabled ? t('Etiqueta Prepagada UPS', 'Prepaid UPS Label') : null,
+              !localEnabled ? t('Retiro y Entrega Local', 'Local Pickup & Delivery') : null,
+              !workshopEnabled ? t('Visita en el Taller', 'Workshop Visit') : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+        )}
+
+        {workshopEnabled && method === 'OMAHA_DROPOFF' && (
+          <div className="rounded-xl border border-snap-green-border bg-snap-green-soft px-3 py-2 text-xs font-semibold text-slate-800">
+            {workshopAddress.streetAddress}, {formatWorkshopCityStateZip(workshopAddress)}
+            {workshopAddress.hours ? ` · ${formatWorkshopHours(workshopAddress.hours, locale)}` : ''}
+          </div>
+        )}
+      </div>
+
+      {/* Selector modular de escritorio (>= 768px — 100% intacto en PC) */}
+      <div className="hidden gap-3 md:grid md:grid-cols-3">
         {/* Módulo 1: Envío Nacional UPS */}
         <button
           type="button"
