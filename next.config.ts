@@ -10,6 +10,7 @@ const nextConfig: NextConfig = {
     'firebase',
     'nodemailer',
     'bcryptjs',
+    'web-push',
   ],
   images: {
     unoptimized: true,

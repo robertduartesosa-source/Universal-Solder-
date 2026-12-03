@@ -25,6 +25,7 @@ interface FirebaseAuthProvidersBarProps {
   prefillPhone?: string;
   prefillSpecialty?: string;
   redirectNextPath?: string;
+  keepSignedIn?: boolean;
   disabled?: boolean;
   onAuthenticated: (user: UserProfile) => void | Promise<void>;
   onError?: (message: string | null) => void;
@@ -40,6 +41,7 @@ export default function FirebaseAuthProvidersBar({
   prefillPhone = '',
   prefillSpecialty = '',
   redirectNextPath,
+  keepSignedIn = true,
   disabled = false,
   onAuthenticated,
   onError,
@@ -100,6 +102,7 @@ export default function FirebaseAuthProvidersBar({
         phone: prefillPhone || undefined,
         specialty: prefillSpecialty || undefined,
         nextPath: redirectNextPath,
+        keepSignedIn,
       });
 
       if (res.redirected || !res.result) {
@@ -120,6 +123,7 @@ export default function FirebaseAuthProvidersBar({
           pinToken,
           masterPinToken,
           firebaseIdToken: googleUser.idToken,
+          keepSignedIn,
         }),
       });
       await onAuthenticated(loginRes.user);
@@ -140,7 +144,11 @@ export default function FirebaseAuthProvidersBar({
     if (!recaptchaContainerRef.current) return;
     setBusyProvider('phone');
     try {
-      const sent = await sendFirebasePhoneCode(phoneInput, recaptchaContainerRef.current);
+      const sent = await sendFirebasePhoneCode(
+        phoneInput,
+        recaptchaContainerRef.current,
+        keepSignedIn
+      );
       setConfirmationResult(sent.confirmation);
       setFormattedPhone(sent.formattedPhone);
       setSmsCode('');
@@ -172,6 +180,7 @@ export default function FirebaseAuthProvidersBar({
           pinToken,
           masterPinToken,
           firebaseIdToken: verifiedPhoneUser.idToken,
+          keepSignedIn,
         }),
       });
       setPhonePanelOpen(false);
@@ -194,7 +203,7 @@ export default function FirebaseAuthProvidersBar({
     reportError(null);
     setBusyProvider('anonymous');
     try {
-      const anonUser = await signInFirebaseAnonymously();
+      const anonUser = await signInFirebaseAnonymously(keepSignedIn);
       const loginRes = await apiFetch<{ user: UserProfile }>('/api/auth/login', {
         method: 'POST',
         body: JSON.stringify({
@@ -203,6 +212,7 @@ export default function FirebaseAuthProvidersBar({
           name: prefillName.trim() || undefined,
           pinToken,
           firebaseIdToken: anonUser.idToken,
+          keepSignedIn,
         }),
       });
       await onAuthenticated(loginRes.user);

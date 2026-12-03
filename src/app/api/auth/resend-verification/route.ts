@@ -75,6 +75,7 @@ export async function POST(request: Request) {
         pinHash: deferred.pinHash,
         techProfileId: deferred.techProfileId,
         masterUserId: deferred.masterUserId,
+        keepSignedIn: deferred.keepSignedIn !== false,
         verificationCodeHash: hashEmailVerificationPin(deferred.email, freshPin),
         verificationCodeExp: Math.floor(Date.now() / 1000) + EMAIL_PIN_TTL_SECONDS,
         verificationAttempts: 0,

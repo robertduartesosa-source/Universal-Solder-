@@ -17,3 +17,9 @@ export function isValidOptionalPhone(phone?: string | null): boolean {
   const digits = phone.replace(/\D/g, '');
   return digits.length >= 7 && digits.length <= 15;
 }
+
+export function isValidRequiredPhone(phone?: string | null): boolean {
+  if (!phone || !phone.trim()) return false;
+  const digits = phone.replace(/\D/g, '');
+  return digits.length >= 7 && digits.length <= 15;
+}

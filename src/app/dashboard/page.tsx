@@ -21,6 +21,7 @@ import {
 import { useAuth } from '@/components/AuthProvider';
 import { useLanguage } from '@/components/LanguageProvider';
 import EmailVerificationGate from '@/components/EmailVerificationGate';
+import PhoneVerificationGate from '@/components/PhoneVerificationGate';
 import { MobileSegmentedTabs } from '@/components/MobileAppPrimitives';
 import { apiFetch } from '@/lib/api-client';
 import { subscribeToOrdersSync } from '@/lib/live-sync';
@@ -105,9 +106,13 @@ function ClientDashboardContent() {
     };
   }, [authLoading, user]);
 
+  const needsPhoneVerification = Boolean(
+    user && user.role === 'CLIENT' && !user.phoneVerified
+  );
+
   const fetchClientOrders = useCallback(
     async (silent = false) => {
-      if (!user || unverifiedEmail || checkingEmailStatus) return;
+      if (!user || unverifiedEmail || checkingEmailStatus || needsPhoneVerification) return;
       if (!silent) setLoading(true);
       try {
         const sinceParam =
@@ -128,11 +133,11 @@ function ClientDashboardContent() {
         if (!silent) setLoading(false);
       }
     },
-    [checkingEmailStatus, unverifiedEmail, user]
+    [checkingEmailStatus, needsPhoneVerification, unverifiedEmail, user]
   );
 
   useEffect(() => {
-    if (!user || unverifiedEmail || checkingEmailStatus) {
+    if (!user || unverifiedEmail || checkingEmailStatus || needsPhoneVerification) {
       setOrders([]);
       return;
     }
@@ -141,7 +146,7 @@ function ClientDashboardContent() {
       onSync: () => void fetchClientOrders(true),
       intervalMs: 5000,
     });
-  }, [user, unverifiedEmail, checkingEmailStatus, fetchClientOrders]);
+  }, [user, unverifiedEmail, checkingEmailStatus, needsPhoneVerification, fetchClientOrders]);
 
   async function handleToggleRecurringMaintenance(
     targetOrder: RepairOrder,
@@ -233,6 +238,24 @@ function ClientDashboardContent() {
             {t('Rastrear con Código', 'Track with Code')}
           </Link>
         </div>
+      </div>
+    );
+  }
+
+  // Bloqueo estricto si el cliente aún no ha verificado su teléfono móvil por SMS
+  if (needsPhoneVerification) {
+    return (
+      <div className="mx-auto flex min-h-[calc(100vh-10rem)] items-center justify-center py-6">
+        <PhoneVerificationGate
+          initialPhone={user.phone}
+          onVerified={async () => {
+            await refreshUser();
+          }}
+          onBack={async () => {
+            await logout();
+            router.push('/');
+          }}
+        />
       </div>
     );
   }

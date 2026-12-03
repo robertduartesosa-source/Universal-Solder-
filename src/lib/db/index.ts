@@ -16,8 +16,22 @@ import type {
   ShippingAddress,
   UserProfile,
   UserRole,
+  WebPushSubscriptionRecord,
+  WebPushVapidConfig,
   WorkshopAddress,
 } from '@/types/snapfix';
+
+export interface SavePushSubscriptionInput {
+  userId: string;
+  role: UserRole;
+  userName?: string;
+  endpoint: string;
+  keys: {
+    p256dh: string;
+    auth: string;
+  };
+  userAgent?: string;
+}
 
 export interface StoredUser extends UserProfile {
   passwordHash?: string;
@@ -31,6 +45,7 @@ export interface CreateUserInput {
   email: string;
   name: string;
   phone?: string;
+  phoneVerified?: boolean;
   role: UserRole;
   passwordHash?: string;
   pinHash?: string;
@@ -48,6 +63,7 @@ export interface UpdateUserPatch {
   name?: string;
   email?: string;
   phone?: string;
+  phoneVerified?: boolean;
   specialty?: string;
   pinHash?: string;
   pinEncrypted?: string;
@@ -315,6 +331,15 @@ export interface SnapFixRepository {
 
   getMarketingEmailConfig(): Promise<MarketingEmailConfig>;
   setMarketingEmailConfig(input: UpdateMarketingEmailInput): Promise<MarketingEmailConfig>;
+
+  getWebPushVapidConfig(): Promise<WebPushVapidConfig | null>;
+  saveWebPushVapidConfig(config: WebPushVapidConfig): Promise<WebPushVapidConfig>;
+  savePushSubscription(input: SavePushSubscriptionInput): Promise<WebPushSubscriptionRecord>;
+  deletePushSubscription(endpoint: string, userId?: string): Promise<boolean>;
+  listPushSubscriptions(filter?: {
+    roles?: UserRole[];
+    userId?: string;
+  }): Promise<WebPushSubscriptionRecord[]>;
 
   listOrders(filter?: {
     userId?: string;

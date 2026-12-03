@@ -35,6 +35,10 @@ interface PendingQuotesSectionProps {
   claimingOrderNumber?: string | null;
   notificationPermission: BrowserNotificationState;
   alertsEnabled: boolean;
+  pushSubscribed?: boolean;
+  pushBusy?: boolean;
+  pushNotice?: string | null;
+  iosNeedsInstallHint?: boolean;
   recentIncomingQuotes: RepairOrder[];
   onEnableNotifications: () => void;
   onToggleAlertsEnabled: () => void;
@@ -64,6 +68,10 @@ export default function PendingQuotesSection({
   claimingOrderNumber,
   notificationPermission,
   alertsEnabled,
+  pushSubscribed = false,
+  pushBusy = false,
+  pushNotice = null,
+  iosNeedsInstallHint = false,
   recentIncomingQuotes,
   onEnableNotifications,
   onToggleAlertsEnabled,
@@ -135,72 +143,101 @@ export default function PendingQuotesSection({
           </div>
         </div>
 
-        {/* Control de Notificaciones del Navegador */}
-        <div className="flex flex-wrap items-center gap-2">
-          {notificationPermission === 'default' && (
-            <button
-              type="button"
-              onClick={onEnableNotifications}
-              className="inline-flex items-center gap-2 rounded-2xl bg-snap-green px-4 py-2.5 text-xs font-extrabold text-slate-950 shadow-sm transition hover:bg-snap-green-dark hover:text-white"
-            >
-              <BellRing className="h-4 w-4" />
-              {t('Activar Notificaciones del Navegador', 'Enable Browser Notifications')}
-            </button>
-          )}
-
-          {notificationPermission === 'granted' && (
-            <>
+        {/* Control de Notificaciones Push en Segundo Plano (llegan incluso con app/navegador cerrados) */}
+        <div className="flex flex-col items-start gap-1.5 sm:items-end">
+          <div className="flex flex-wrap items-center gap-2">
+            {(notificationPermission === 'default' ||
+              (notificationPermission === 'granted' && alertsEnabled && !pushSubscribed)) && (
               <button
                 type="button"
-                onClick={onToggleAlertsEnabled}
-                className={`inline-flex items-center gap-1.5 rounded-2xl border px-3.5 py-2 text-xs font-extrabold transition ${
-                  alertsEnabled
-                    ? 'border-snap-green-border bg-snap-green-soft text-snap-green-deep'
-                    : 'border-slate-200 bg-slate-100 text-slate-600'
-                }`}
+                disabled={pushBusy}
+                onClick={onEnableNotifications}
+                className="inline-flex items-center gap-2 rounded-2xl bg-snap-green px-4 py-2.5 text-xs font-extrabold text-slate-950 shadow-sm transition hover:bg-snap-green-dark hover:text-white disabled:opacity-60"
               >
-                {alertsEnabled ? (
-                  <>
-                    <Bell className="h-3.5 w-3.5" />
-                    {t('Notificaciones Activas', 'Notifications Active')}
-                  </>
-                ) : (
-                  <>
-                    <BellOff className="h-3.5 w-3.5" />
-                    {t('Notificaciones Pausadas', 'Notifications Paused')}
-                  </>
-                )}
+                <BellRing className="h-4 w-4" />
+                {pushBusy
+                  ? t('Activando Push...', 'Enabling Push...')
+                  : t('Activar Push en este Teléfono', 'Enable Background Phone Push')}
               </button>
-              {alertsEnabled && (
+            )}
+
+            {notificationPermission === 'granted' && (pushSubscribed || !alertsEnabled) && (
+              <>
                 <button
                   type="button"
-                  onClick={onTestNotification}
-                  className="rounded-2xl border border-slate-200 bg-white px-3 py-2 text-[11px] font-bold text-slate-700 transition hover:border-snap-green hover:text-snap-green-dark"
+                  disabled={pushBusy}
+                  onClick={onToggleAlertsEnabled}
+                  className={`inline-flex items-center gap-1.5 rounded-2xl border px-3.5 py-2 text-xs font-extrabold transition disabled:opacity-60 ${
+                    alertsEnabled
+                      ? 'border-snap-green-border bg-snap-green-soft text-snap-green-deep'
+                      : 'border-slate-200 bg-slate-100 text-slate-600'
+                  }`}
                 >
-                  {t('Probar aviso', 'Test alert')}
+                  {alertsEnabled ? (
+                    <>
+                      <Bell className="h-3.5 w-3.5" />
+                      {pushSubscribed
+                        ? t('Push en 2do Plano Activo', 'Background Push Active')
+                        : t('Notificaciones Activas', 'Notifications Active')}
+                    </>
+                  ) : (
+                    <>
+                      <BellOff className="h-3.5 w-3.5" />
+                      {t('Push Pausado', 'Push Paused')}
+                    </>
+                  )}
                 </button>
-              )}
-            </>
-          )}
+                {alertsEnabled && (
+                  <button
+                    type="button"
+                    disabled={pushBusy}
+                    onClick={onTestNotification}
+                    className="rounded-2xl border border-slate-200 bg-white px-3 py-2 text-[11px] font-bold text-slate-700 transition hover:border-snap-green hover:text-snap-green-dark disabled:opacity-60"
+                  >
+                    {t('Probar Push', 'Test Push')}
+                  </button>
+                )}
+              </>
+            )}
 
-          {notificationPermission === 'denied' && (
-            <span
-              title={t(
-                'Habilita las notificaciones en la configuración del sitio en tu navegador.',
-                'Enable notifications in your browser site settings.'
-              )}
-              className="inline-flex items-center gap-1.5 rounded-2xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-900"
-            >
-              <BellOff className="h-3.5 w-3.5" />
-              {t('Notificaciones bloqueadas en navegador', 'Blocked in browser settings')}
-            </span>
-          )}
+            {notificationPermission === 'denied' && (
+              <span
+                title={t(
+                  'Habilita las notificaciones en la configuración del sitio en tu navegador.',
+                  'Enable notifications in your browser site settings.'
+                )}
+                className="inline-flex items-center gap-1.5 rounded-2xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-900"
+              >
+                <BellOff className="h-3.5 w-3.5" />
+                {t('Notificaciones bloqueadas en navegador', 'Blocked in browser settings')}
+              </span>
+            )}
 
-          {notificationPermission === 'unsupported' && (
-            <span className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-600">
-              <Bell className="h-3.5 w-3.5 text-snap-green-dark" />
-              {t('Alertas en pantalla activas', 'On-screen alerts active')}
-            </span>
+            {notificationPermission === 'unsupported' && (
+              <span className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-600">
+                <Bell className="h-3.5 w-3.5 text-snap-green-dark" />
+                {iosNeedsInstallHint
+                  ? t(
+                      'En iPhone: instala la app en Inicio para Push',
+                      'On iPhone: Add to Home Screen for Push'
+                    )
+                  : t('Alertas en pantalla activas', 'On-screen alerts active')}
+              </span>
+            )}
+          </div>
+
+          {pushNotice && (
+            <p className="max-w-xs text-[11px] font-semibold text-snap-green-deep sm:text-right">
+              {pushNotice}
+            </p>
+          )}
+          {iosNeedsInstallHint && notificationPermission !== 'unsupported' && (
+            <p className="max-w-xs text-[11px] font-medium text-amber-800 sm:text-right">
+              {t(
+                'En iPhone, abre UniversSolder desde tu pantalla de inicio (Compartir → Añadir a inicio) para recibir Push con la app cerrada.',
+                'On iPhone, open UniversSolder from your Home Screen (Share → Add to Home Screen) to receive Push while closed.'
+              )}
+            </p>
           )}
         </div>
       </div>

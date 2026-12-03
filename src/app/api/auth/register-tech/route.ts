@@ -20,6 +20,7 @@ const registerTechSchema = z.object({
   phone: z.string().optional(),
   specialty: z.string().optional(),
   password: z.string().min(6),
+  keepSignedIn: z.boolean().optional(),
   locale: z.enum(['es', 'en']).optional(),
 });
 
@@ -195,6 +196,7 @@ export async function POST(request: Request) {
       phone: parsed.data.phone?.trim() || undefined,
       specialty: parsed.data.specialty?.trim() || 'Reparación Electrónica General',
       password: parsed.data.password,
+      keepSignedIn: parsed.data.keepSignedIn !== false,
       verificationCodeHash: hashEmailVerificationPin(normalizedEmail, verificationPin),
       verificationCodeExp: Math.floor(Date.now() / 1000) + EMAIL_PIN_TTL_SECONDS,
       verificationAttempts: 0,

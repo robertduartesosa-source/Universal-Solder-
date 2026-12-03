@@ -22,6 +22,7 @@ interface EmailVerificationGateProps {
   techPinToken?: string;
   portalLabelEs?: string;
   portalLabelEn?: string;
+  keepSignedIn?: boolean;
   onVerified: (user?: UserProfile) => void;
   onBack?: () => void;
 }
@@ -32,6 +33,7 @@ export default function EmailVerificationGate({
   role = 'CLIENT',
   portalLabelEs = 'Portal de Clientes',
   portalLabelEn = 'Client Portal',
+  keepSignedIn,
   onVerified,
   onBack,
 }: EmailVerificationGateProps) {
@@ -109,7 +111,10 @@ export default function EmailVerificationGate({
         '/api/auth/complete-email-verification',
         {
           method: 'POST',
-          body: JSON.stringify({ pin: cleaned }),
+          body: JSON.stringify({
+            pin: cleaned,
+            ...(keepSignedIn !== undefined ? { keepSignedIn } : {}),
+          }),
         }
       );
       await signOutFirebase();

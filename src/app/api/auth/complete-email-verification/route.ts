@@ -4,7 +4,11 @@ import { cookies } from 'next/headers';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { getRepository, type StoredUser } from '@/lib/db';
-import { SESSION_COOKIE_NAME, signSessionToken } from '@/lib/auth';
+import {
+  SESSION_COOKIE_NAME,
+  buildSessionCookieOptions,
+  signSessionToken,
+} from '@/lib/auth';
 import { ensureVerifiedFirebaseAuthUser } from '@/lib/firebase-admin';
 import { createFirebaseAuthUser } from '@/lib/firebase-auth-server';
 import { getRequestLocale, st } from '@/lib/i18n-server';
@@ -19,6 +23,7 @@ import type { UserProfile } from '@/types/snapfix';
 
 const completePinSchema = z.object({
   pin: z.string().trim().regex(/^\d{6}$/),
+  keepSignedIn: z.boolean().optional(),
 });
 
 function stripSecret(user: StoredUser): UserProfile {
@@ -118,6 +123,7 @@ export async function POST(request: Request) {
         pinHash: deferred.pinHash,
         techProfileId: deferred.techProfileId,
         masterUserId: deferred.masterUserId,
+        keepSignedIn: deferred.keepSignedIn !== false,
         verificationCodeHash: deferred.verificationCodeHash,
         verificationCodeExp: deferred.verificationCodeExp,
         verificationAttempts: nextAttempts,
@@ -177,7 +183,11 @@ export async function POST(request: Request) {
       const safeExisting = stripSecret(
         updatedExisting ?? { ...existingUser, emailVerified: true }
       );
-      const token = await signSessionToken(safeExisting);
+      const keepSignedIn =
+        parsed.data.keepSignedIn !== undefined
+          ? parsed.data.keepSignedIn
+          : deferred.keepSignedIn !== false;
+      const token = await signSessionToken(safeExisting, { keepSignedIn });
       const redirectTo =
         safeExisting.role === 'MASTER_ADMIN'
           ? '/master-admin'
@@ -186,13 +196,11 @@ export async function POST(request: Request) {
             : '/dashboard';
 
       const res = NextResponse.json({ user: safeExisting, redirectTo });
-      res.cookies.set(SESSION_COOKIE_NAME, token, {
-        httpOnly: true,
-        sameSite: 'lax',
-        secure: process.env.NODE_ENV === 'production',
-        path: '/',
-        maxAge: 60 * 60 * 24 * 7,
-      });
+      res.cookies.set(
+        SESSION_COOKIE_NAME,
+        token,
+        buildSessionCookieOptions(keepSignedIn)
+      );
       res.cookies.delete(DEFERRED_REG_COOKIE_NAME);
       return res;
     }
@@ -344,6 +352,7 @@ export async function POST(request: Request) {
           name: deferred.name,
           email: deferred.email,
           phone: deferred.phone,
+          phoneVerified: deferred.role !== 'CLIENT',
           specialty:
             deferred.role === 'TECHNICIAN'
               ? deferred.specialty || 'Reparación Electrónica General'
@@ -372,7 +381,11 @@ export async function POST(request: Request) {
     }
 
     const safeUser = stripSecret(savedUser);
-    const sessionToken = await signSessionToken(safeUser);
+    const keepSignedIn =
+      parsed.data.keepSignedIn !== undefined
+        ? parsed.data.keepSignedIn
+        : deferred.keepSignedIn !== false;
+    const sessionToken = await signSessionToken(safeUser, { keepSignedIn });
     const redirectTo =
       safeUser.role === 'MASTER_ADMIN'
         ? '/master-admin'
@@ -389,13 +402,11 @@ export async function POST(request: Request) {
         `Email verified successfully! Welcome, ${safeUser.name}.`
       ),
     });
-    response.cookies.set(SESSION_COOKIE_NAME, sessionToken, {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
-      path: '/',
-      maxAge: 60 * 60 * 24 * 7,
-    });
+    response.cookies.set(
+      SESSION_COOKIE_NAME,
+      sessionToken,
+      buildSessionCookieOptions(keepSignedIn)
+    );
     response.cookies.delete(DEFERRED_REG_COOKIE_NAME);
     return response;
   } catch (error) {

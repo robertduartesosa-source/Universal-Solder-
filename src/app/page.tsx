@@ -31,6 +31,7 @@ import {
 import { useAuth } from '@/components/AuthProvider';
 import { useLanguage } from '@/components/LanguageProvider';
 import EmailVerificationGate from '@/components/EmailVerificationGate';
+import PhoneVerificationGate from '@/components/PhoneVerificationGate';
 import FirebaseAuthProvidersBar from '@/components/FirebaseAuthProvidersBar';
 import WarrantySeal90Days from '@/components/WarrantySeal90Days';
 import type { UserProfile } from '@/types/snapfix';
@@ -39,6 +40,7 @@ type FlowStep =
   | 'choose_role'
   | 'client_auth'
   | 'client_verify_email'
+  | 'client_verify_phone'
   | 'tech_pin'
   | 'tech_login'
   | 'tech_verify_email'
@@ -148,6 +150,8 @@ function WelcomeAuthContent() {
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [keepSignedIn, setKeepSignedIn] = useState(true);
+  const [pendingPhoneInitial, setPendingPhoneInitial] = useState('');
 
   // Restablecer contraseña vía correo
   const [resetMode, setResetMode] = useState<'none' | 'client' | 'tech' | 'master'>('none');
@@ -199,8 +203,23 @@ function WelcomeAuthContent() {
   useEffect(() => {
     if (authLoading || !user || user.emailVerified === false) return;
     if (!shouldOpenClientAuth) return;
+    if (user.role === 'CLIENT' && !user.phoneVerified) {
+      setPendingPhoneInitial(user.phone || '');
+      setStep('client_verify_phone');
+      return;
+    }
     router.replace(clientRedirectTarget);
   }, [authLoading, clientRedirectTarget, router, shouldOpenClientAuth, user]);
+
+  async function finalizeClientAuth(authedUser?: UserProfile | null) {
+    await refreshUser();
+    if (authedUser && authedUser.role === 'CLIENT' && !authedUser.phoneVerified) {
+      setPendingPhoneInitial(authedUser.phone || clientPhone);
+      setStep('client_verify_phone');
+      return;
+    }
+    router.push(clientRedirectTarget);
+  }
 
   useEffect(() => {
     if (step === 'tech_pin') {
@@ -255,7 +274,7 @@ function WelcomeAuthContent() {
     setError(null);
     try {
       if (clientTab === 'login') {
-        const fb = await signInWithFirebaseEmail(clientEmail, clientPassword);
+        const fb = await signInWithFirebaseEmail(clientEmail, clientPassword, keepSignedIn);
         if (fb.result && !fb.result.emailVerified) {
           setPendingVerifyEmail(fb.result.email);
           setPendingVerifyMode('unverified');
@@ -263,18 +282,27 @@ function WelcomeAuthContent() {
           return;
         }
 
-        await apiFetch<{ user: UserProfile }>('/api/auth/login', {
+        const loginRes = await apiFetch<{ user: UserProfile }>('/api/auth/login', {
           method: 'POST',
           body: JSON.stringify({
             mode: 'email',
             email: clientEmail,
             password: clientPassword,
             firebaseIdToken: fb.result?.idToken,
+            keepSignedIn,
           }),
         });
-        await refreshUser();
-        router.push(clientRedirectTarget);
+        await finalizeClientAuth(loginRes.user);
       } else {
+        if (clientPhone.replace(/\D/g, '').length < 7) {
+          setError(
+            t(
+              'El número de teléfono es obligatorio (7 a 15 dígitos).',
+              'A valid phone number (7 to 15 digits) is required.'
+            )
+          );
+          return;
+        }
         // NO crea usuario en Firebase Auth ni en Firestore todavía; envía PIN de verificación de 6 dígitos
         const res = await apiFetch<{
           user?: UserProfile;
@@ -287,6 +315,7 @@ function WelcomeAuthContent() {
             email: clientEmail,
             phone: clientPhone,
             password: clientPassword,
+            keepSignedIn,
             locale,
           }),
         });
@@ -298,8 +327,7 @@ function WelcomeAuthContent() {
           return;
         }
 
-        await refreshUser();
-        router.push(clientRedirectTarget);
+        await finalizeClientAuth(res.user);
       }
     } catch (err) {
       const msg =
@@ -452,6 +480,7 @@ function WelcomeAuthContent() {
             name: masterNameInput,
             email: normalizedEmail,
             password: masterPassword,
+            keepSignedIn,
             locale,
           }),
         });
@@ -470,7 +499,7 @@ function WelcomeAuthContent() {
       }
 
       // Login único del Admin Máster (Correo principal + Contraseña + Verificación obligatoria)
-      const fb = await signInWithFirebaseEmail(normalizedEmail, masterPassword);
+      const fb = await signInWithFirebaseEmail(normalizedEmail, masterPassword, keepSignedIn);
       if (fb.result && !fb.result.emailVerified) {
         setPendingVerifyEmail(fb.result.email);
         setPendingVerifyMode('unverified');
@@ -486,6 +515,7 @@ function WelcomeAuthContent() {
           password: masterPassword,
           masterPinToken: masterGate.masterPinToken,
           firebaseIdToken: fb.result?.idToken,
+          keepSignedIn,
         }),
       });
       await refreshUser();
@@ -521,7 +551,7 @@ function WelcomeAuthContent() {
     try {
       const normalizedEmail = techEmail.trim().toLowerCase();
       if (techTab === 'login') {
-        const fb = await signInWithFirebaseEmail(normalizedEmail, techPassword);
+        const fb = await signInWithFirebaseEmail(normalizedEmail, techPassword, keepSignedIn);
         if (fb.result && !fb.result.emailVerified) {
           setPendingVerifyEmail(fb.result.email);
           setPendingVerifyMode('unverified');
@@ -537,6 +567,7 @@ function WelcomeAuthContent() {
             password: techPassword,
             pinToken: verifiedTech.pinToken,
             firebaseIdToken: fb.result?.idToken,
+            keepSignedIn,
           }),
         });
         await refreshUser();
@@ -556,6 +587,7 @@ function WelcomeAuthContent() {
             phone: techPhone || undefined,
             specialty: techSpecialty || undefined,
             password: techPassword,
+            keepSignedIn,
             locale,
           }),
         });
@@ -995,13 +1027,14 @@ function WelcomeAuthContent() {
                 <FirebaseAuthProvidersBar
                   role="CLIENT"
                   intent={clientTab}
+                  allowAnonymous={false}
                   prefillName={clientName}
                   prefillPhone={clientPhone}
                   redirectNextPath={clientRedirectTarget}
+                  keepSignedIn={keepSignedIn}
                   disabled={submitting}
-                  onAuthenticated={async () => {
-                    await refreshUser();
-                    router.push(clientRedirectTarget);
+                  onAuthenticated={async (authedUser) => {
+                    await finalizeClientAuth(authedUser);
                   }}
                   onError={setError}
                 />
@@ -1020,7 +1053,7 @@ function WelcomeAuthContent() {
                   <>
                     <div>
                       <label className="mb-1 block text-xs font-bold text-slate-700">
-                        {t('Nombre completo', 'Full name')}
+                        {t('Nombre completo *', 'Full name *')}
                       </label>
                       <div className="relative">
                         <UserIcon className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
@@ -1036,18 +1069,26 @@ function WelcomeAuthContent() {
                     </div>
                     <div>
                       <label className="mb-1 block text-xs font-bold text-slate-700">
-                        {t('Teléfono (opcional)', 'Phone (optional)')}
+                        {t('Teléfono móvil (obligatorio) *', 'Mobile phone (required) *')}
                       </label>
                       <div className="relative">
                         <Phone className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
                         <input
                           type="tel"
+                          required
+                          autoComplete="tel"
                           value={clientPhone}
                           onChange={(e) => setClientPhone(e.target.value)}
-                          placeholder="(402) 555-0194"
+                          placeholder="+1 (402) 555-0194"
                           className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-3 text-sm outline-none focus:border-snap-green focus:ring-2 focus:ring-snap-green/20"
                         />
                       </div>
+                      <p className="mt-1 text-[11px] text-slate-500">
+                        {t(
+                          'Se verificará con un código SMS de 6 dígitos.',
+                          'Verified with a 6-digit SMS code.'
+                        )}
+                      </p>
                     </div>
                   </>
                 )}
@@ -1119,6 +1160,21 @@ function WelcomeAuthContent() {
                   </div>
                 </div>
 
+                <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-700 transition hover:border-snap-green">
+                  <input
+                    type="checkbox"
+                    checked={keepSignedIn}
+                    onChange={(e) => setKeepSignedIn(e.target.checked)}
+                    className="h-4 w-4 rounded border-slate-300 accent-emerald-600"
+                  />
+                  <span>
+                    {t(
+                      'Mantener sesión abierta en este dispositivo',
+                      'Keep me signed in on this device'
+                    )}
+                  </span>
+                </label>
+
                 {error && (
                   <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700">
                     {error}
@@ -1148,13 +1204,30 @@ function WelcomeAuthContent() {
           email={pendingVerifyEmail || clientEmail}
           mode={pendingVerifyMode}
           role="CLIENT"
-          onVerified={async () => {
-            await refreshUser();
-            router.push(clientRedirectTarget);
+          keepSignedIn={keepSignedIn}
+          onVerified={async (verifiedUser) => {
+            await finalizeClientAuth(verifiedUser);
           }}
           onBack={() => {
             setStep('client_auth');
             setClientTab('login');
+            setError(null);
+          }}
+        />
+      )}
+
+      {/* ================= PASO 2A-TELÉFONO: VERIFICACIÓN OBLIGATORIA POR SMS ================= */}
+      {step === 'client_verify_phone' && (
+        <PhoneVerificationGate
+          initialPhone={pendingPhoneInitial || clientPhone || user?.phone || ''}
+          keepSignedIn={keepSignedIn}
+          onVerified={async () => {
+            await refreshUser();
+            router.push(clientRedirectTarget);
+          }}
+          onBack={async () => {
+            await logout();
+            setStep('client_auth');
             setError(null);
           }}
         />
@@ -1401,6 +1474,7 @@ function WelcomeAuthContent() {
                 allowAnonymous={false}
                 prefillName={masterNameInput}
                 redirectNextPath="/master-admin"
+                keepSignedIn={keepSignedIn}
                 disabled={submitting}
                 onAuthenticated={async () => {
                   await refreshUser();
@@ -1541,6 +1615,21 @@ function WelcomeAuthContent() {
                 </div>
               )}
 
+              <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-700 transition hover:border-snap-green">
+                <input
+                  type="checkbox"
+                  checked={keepSignedIn}
+                  onChange={(e) => setKeepSignedIn(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 accent-emerald-600"
+                />
+                <span>
+                  {t(
+                    'Mantener sesión abierta en este dispositivo',
+                    'Keep me signed in on this device'
+                  )}
+                </span>
+              </label>
+
               {error && (
                 <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700">
                   {error}
@@ -1572,6 +1661,7 @@ function WelcomeAuthContent() {
           mode={pendingVerifyMode}
           role="MASTER_ADMIN"
           masterPinToken={masterGate.masterPinToken}
+          keepSignedIn={keepSignedIn}
           portalLabelEs="Portal Admin Máster"
           portalLabelEn="Master Admin Portal"
           onVerified={async () => {
@@ -1720,6 +1810,7 @@ function WelcomeAuthContent() {
                 prefillPhone={techPhone || verifiedTech.technician?.phone || ''}
                 prefillSpecialty={techSpecialty || verifiedTech.technician?.specialty || ''}
                 redirectNextPath="/admin"
+                keepSignedIn={keepSignedIn}
                 disabled={submitting}
                 onAuthenticated={async () => {
                   await refreshUser();
@@ -1851,6 +1942,21 @@ function WelcomeAuthContent() {
                 </div>
               </div>
 
+              <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-700 transition hover:border-snap-green">
+                <input
+                  type="checkbox"
+                  checked={keepSignedIn}
+                  onChange={(e) => setKeepSignedIn(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 accent-emerald-600"
+                />
+                <span>
+                  {t(
+                    'Mantener sesión abierta en este dispositivo',
+                    'Keep me signed in on this device'
+                  )}
+                </span>
+              </label>
+
               {error && (
                 <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700">
                   {error}
@@ -1881,6 +1987,7 @@ function WelcomeAuthContent() {
           mode={pendingVerifyMode}
           role="TECHNICIAN"
           techPinToken={verifiedTech.pinToken}
+          keepSignedIn={keepSignedIn}
           portalLabelEs="Portal Técnico"
           portalLabelEn="Technician Portal"
           onVerified={async () => {

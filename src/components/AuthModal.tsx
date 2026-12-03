@@ -9,6 +9,7 @@ import {
 } from '@/lib/firebase-client';
 import { useLanguage } from './LanguageProvider';
 import EmailVerificationGate from './EmailVerificationGate';
+import PhoneVerificationGate from './PhoneVerificationGate';
 import FirebaseAuthProvidersBar from './FirebaseAuthProvidersBar';
 import type { UserProfile } from '@/types/snapfix';
 
@@ -27,7 +28,7 @@ interface AuthModalProps {
 export default function AuthModal({
   open,
   defaultTab = 'login',
-  allowAnonymous = true,
+  allowAnonymous = false,
   badgeOverride,
   titleOverride,
   subtitleOverride,
@@ -41,6 +42,7 @@ export default function AuthModal({
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [keepSignedIn, setKeepSignedIn] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,6 +53,7 @@ export default function AuthModal({
     email: string;
     mode: 'just_registered' | 'unverified';
   } | null>(null);
+  const [phoneVerifyUser, setPhoneVerifyUser] = useState<UserProfile | null>(null);
 
   useEffect(() => {
     setTab(defaultTab);
@@ -59,13 +62,54 @@ export default function AuthModal({
     setResetOpen(false);
     setResetSuccess(null);
     setVerifyState(null);
+    setPhoneVerifyUser(null);
   }, [defaultTab, open]);
 
   if (!open) return null;
 
+  function handleUserAuthenticated(authedUser: UserProfile) {
+    if (authedUser.role === 'CLIENT' && !authedUser.phoneVerified) {
+      setVerifyState(null);
+      setPhoneVerifyUser(authedUser);
+      return;
+    }
+    onAuthenticated(authedUser);
+  }
+
+  if (phoneVerifyUser) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+        <div className="relative w-full max-w-md">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t('Cerrar', 'Close')}
+            className="absolute right-4 top-4 z-10 rounded-full p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-900"
+          >
+            <X className="h-5 w-5" />
+          </button>
+          <PhoneVerificationGate
+            initialPhone={phoneVerifyUser.phone || phone}
+            keepSignedIn={keepSignedIn}
+            onVerified={(verifiedUser) => {
+              setPhoneVerifyUser(null);
+              onAuthenticated(verifiedUser);
+            }}
+            onBack={() => {
+              setPhoneVerifyUser(null);
+              onClose();
+            }}
+            backLabelEs="Cancelar"
+            backLabelEn="Cancel"
+          />
+        </div>
+      </div>
+    );
+  }
+
   if (verifyState) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
         <div className="relative w-full max-w-md">
           <button
             type="button"
@@ -79,9 +123,10 @@ export default function AuthModal({
             email={verifyState.email}
             mode={verifyState.mode}
             role="CLIENT"
+            keepSignedIn={keepSignedIn}
             onVerified={(verifiedUser) => {
               if (verifiedUser) {
-                onAuthenticated(verifiedUser);
+                handleUserAuthenticated(verifiedUser);
               } else {
                 onClose();
               }
@@ -130,7 +175,7 @@ export default function AuthModal({
     setError(null);
     try {
       if (tab === 'login') {
-        const fb = await signInWithFirebaseEmail(email, password);
+        const fb = await signInWithFirebaseEmail(email, password, keepSignedIn);
         if (fb.result && !fb.result.emailVerified) {
           setVerifyState({ email: fb.result.email, mode: 'unverified' });
           return;
@@ -142,10 +187,20 @@ export default function AuthModal({
             email,
             password,
             firebaseIdToken: fb.result?.idToken,
+            keepSignedIn,
           }),
         });
-        onAuthenticated(res.user);
+        handleUserAuthenticated(res.user);
       } else {
+        if (phone.replace(/\D/g, '').length < 7) {
+          setError(
+            t(
+              'El número de teléfono es obligatorio (7 a 15 dígitos).',
+              'A valid phone number (7 to 15 digits) is required.'
+            )
+          );
+          return;
+        }
         // NO crea cuenta en Firebase Auth ni Firestore hasta validar el PIN de 6 dígitos enviado al correo
         const res = await apiFetch<{
           user?: UserProfile;
@@ -158,6 +213,7 @@ export default function AuthModal({
             email,
             phone,
             password,
+            keepSignedIn,
             locale,
           }),
         });
@@ -168,7 +224,7 @@ export default function AuthModal({
           });
           return;
         }
-        onAuthenticated(res.user);
+        handleUserAuthenticated(res.user);
       }
     } catch (err) {
       const msg =
@@ -187,8 +243,8 @@ export default function AuthModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
-      <div className="relative w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl sm:p-8">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+      <div className="relative max-h-[92vh] w-full max-w-md overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl sm:p-8">
         <button
           type="button"
           onClick={onClose}
@@ -318,8 +374,9 @@ export default function AuthModal({
               prefillName={name}
               prefillPhone={phone}
               redirectNextPath={redirectNextPath}
+              keepSignedIn={keepSignedIn}
               disabled={submitting}
-              onAuthenticated={onAuthenticated}
+              onAuthenticated={handleUserAuthenticated}
               onError={setError}
             />
 
@@ -336,7 +393,7 @@ export default function AuthModal({
                 <>
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-slate-700">
-                      {t('Nombre completo', 'Full name')}
+                      {t('Nombre completo *', 'Full name *')}
                     </label>
                     <div className="relative">
                       <UserIcon className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
@@ -353,18 +410,26 @@ export default function AuthModal({
 
                   <div>
                     <label className="mb-1 block text-xs font-semibold text-slate-700">
-                      {t('Teléfono (opcional)', 'Phone (optional)')}
+                      {t('Teléfono móvil (obligatorio) *', 'Mobile phone (required) *')}
                     </label>
                     <div className="relative">
                       <Phone className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
                       <input
                         type="tel"
+                        required
+                        autoComplete="tel"
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
-                        placeholder="(402) 555-0199"
+                        placeholder="+1 (402) 555-0199"
                         className="w-full rounded-xl border border-slate-200 py-2.5 pl-10 pr-3 text-sm text-slate-900 outline-none transition focus:border-snap-green focus:ring-2 focus:ring-snap-green/20"
                       />
                     </div>
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      {t(
+                        'Lo verificaremos con un código SMS de 6 dígitos.',
+                        'We will verify it with a 6-digit SMS code.'
+                      )}
+                    </p>
                   </div>
                 </>
               )}
@@ -431,6 +496,21 @@ export default function AuthModal({
                   </button>
                 </div>
               </div>
+
+              <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-700 transition hover:border-snap-green">
+                <input
+                  type="checkbox"
+                  checked={keepSignedIn}
+                  onChange={(e) => setKeepSignedIn(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 accent-emerald-600"
+                />
+                <span>
+                  {t(
+                    'Mantener sesión abierta en este dispositivo',
+                    'Keep me signed in on this device'
+                  )}
+                </span>
+              </label>
 
               {error && (
                 <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">

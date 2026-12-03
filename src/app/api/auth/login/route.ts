@@ -5,6 +5,7 @@ import { getRepository, type StoredUser } from '@/lib/db';
 import {
   PENDING_REG_COOKIE_NAME,
   SESSION_COOKIE_NAME,
+  buildSessionCookieOptions,
   isAutoVerifiedAuthProvider,
   readPendingRegistrationCookie,
   signSessionToken,
@@ -26,12 +27,14 @@ const loginSchema = z.discriminatedUnion('mode', [
     email: z.string().email(),
     password: z.string().min(4),
     firebaseIdToken: z.string().optional(),
+    keepSignedIn: z.boolean().optional(),
   }),
   z.object({
     mode: z.literal('firebase-token'),
     firebaseIdToken: z.string().min(10),
     masterPinToken: z.string().optional(),
     techPinToken: z.string().optional(),
+    keepSignedIn: z.boolean().optional(),
   }),
   z.object({
     mode: z.literal('master-admin'),
@@ -39,6 +42,7 @@ const loginSchema = z.discriminatedUnion('mode', [
     password: z.string().min(4),
     masterPinToken: z.string().min(10),
     firebaseIdToken: z.string().optional(),
+    keepSignedIn: z.boolean().optional(),
   }),
   z.object({
     mode: z.literal('technician'),
@@ -46,6 +50,7 @@ const loginSchema = z.discriminatedUnion('mode', [
     password: z.string().min(4),
     pinToken: z.string().min(10),
     firebaseIdToken: z.string().optional(),
+    keepSignedIn: z.boolean().optional(),
   }),
   z.object({
     mode: z.literal('google'),
@@ -58,6 +63,7 @@ const loginSchema = z.discriminatedUnion('mode', [
     pinToken: z.string().optional(),
     masterPinToken: z.string().optional(),
     firebaseIdToken: z.string().min(10),
+    keepSignedIn: z.boolean().optional(),
   }),
   z.object({
     mode: z.literal('phone'),
@@ -67,6 +73,7 @@ const loginSchema = z.discriminatedUnion('mode', [
     pinToken: z.string().optional(),
     masterPinToken: z.string().optional(),
     firebaseIdToken: z.string().min(10),
+    keepSignedIn: z.boolean().optional(),
   }),
   z.object({
     mode: z.literal('anonymous'),
@@ -74,6 +81,7 @@ const loginSchema = z.discriminatedUnion('mode', [
     name: z.string().optional(),
     pinToken: z.string().optional(),
     firebaseIdToken: z.string().min(10),
+    keepSignedIn: z.boolean().optional(),
   }),
 ]);
 
@@ -959,9 +967,17 @@ export async function POST(request: Request) {
           const updated = await repo.updateUser(existingClient.id, {
             firebaseUid: verifiedFb.uid,
             phone: verifiedPhone,
+            phoneVerified: true,
             emailVerified: true,
           });
-          userProfile = stripSecret(updated ?? { ...existingClient, emailVerified: true });
+          userProfile = stripSecret(
+            updated ?? {
+              ...existingClient,
+              phone: verifiedPhone,
+              phoneVerified: true,
+              emailVerified: true,
+            }
+          );
         } else {
           const created = await repo.createUser({
             id: `cli_${verifiedFb.uid}`,
@@ -969,6 +985,7 @@ export async function POST(request: Request) {
             email: '',
             name: defaultName,
             phone: verifiedPhone,
+            phoneVerified: true,
             role: 'CLIENT',
             authProvider: 'phone',
             isActive: true,
@@ -1379,15 +1396,14 @@ export async function POST(request: Request) {
       }
     }
 
-    const token = await signSessionToken(userProfile);
-    const response = NextResponse.json({ user: userProfile });
-    response.cookies.set(SESSION_COOKIE_NAME, token, {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
-      path: '/',
-      maxAge: 60 * 60 * 24 * 7,
-    });
+    const keepSignedIn = parsed.data.keepSignedIn !== false;
+    const token = await signSessionToken(userProfile, { keepSignedIn });
+    const response = NextResponse.json({ user: userProfile, keepSignedIn });
+    response.cookies.set(
+      SESSION_COOKIE_NAME,
+      token,
+      buildSessionCookieOptions(keepSignedIn)
+    );
     if (shouldClearPendingCookie) {
       response.cookies.delete(PENDING_REG_COOKIE_NAME);
     }

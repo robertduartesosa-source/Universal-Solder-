@@ -8,6 +8,8 @@ import type {
   OrderStage,
   RepairOrder,
   UserRole,
+  WebPushSubscriptionRecord,
+  WebPushVapidConfig,
   WorkshopAddress,
 } from '@/types/snapfix';
 import type {
@@ -20,6 +22,7 @@ import type {
   LocalPickupDeviceCollectedInput,
   LocalPickupTechnicianQuoteInput,
   RecordMaintenanceEmailInput,
+  SavePushSubscriptionInput,
   SetOrderRecurringMaintenanceInput,
   SnapFixRepository,
   SpawnRecurringMaintenanceOrderInput,
@@ -104,6 +107,7 @@ export class CachedRepository implements SnapFixRepository {
 
   private marketingConfigCache: { value: MarketingEmailConfig; expiresAt: number } | null = null;
   private marketingConfigInFlight: Promise<MarketingEmailConfig> | null = null;
+  private webPushVapidCache: { value: WebPushVapidConfig | null; expiresAt: number } | null = null;
 
   private appointmentsCache: { list: MaintenanceAppointment[]; expiresAt: number } | null = null;
   private appointmentsInFlight: Promise<MaintenanceAppointment[]> | null = null;
@@ -477,6 +481,41 @@ export class CachedRepository implements SnapFixRepository {
       expiresAt: Date.now() + MARKETING_TTL_MS,
     };
     return saved;
+  }
+
+  async getWebPushVapidConfig(): Promise<WebPushVapidConfig | null> {
+    const now = Date.now();
+    if (this.webPushVapidCache && this.webPushVapidCache.expiresAt > now) {
+      return this.webPushVapidCache.value;
+    }
+    const cfg = await this.inner.getWebPushVapidConfig();
+    if (cfg) {
+      this.webPushVapidCache = { value: cfg, expiresAt: Date.now() + 600_000 };
+    }
+    return cfg;
+  }
+
+  async saveWebPushVapidConfig(config: WebPushVapidConfig): Promise<WebPushVapidConfig> {
+    const saved = await this.inner.saveWebPushVapidConfig(config);
+    this.webPushVapidCache = { value: saved, expiresAt: Date.now() + 600_000 };
+    return saved;
+  }
+
+  savePushSubscription(
+    input: SavePushSubscriptionInput
+  ): Promise<WebPushSubscriptionRecord> {
+    return this.inner.savePushSubscription(input);
+  }
+
+  deletePushSubscription(endpoint: string, userId?: string): Promise<boolean> {
+    return this.inner.deletePushSubscription(endpoint, userId);
+  }
+
+  listPushSubscriptions(filter?: {
+    roles?: UserRole[];
+    userId?: string;
+  }): Promise<WebPushSubscriptionRecord[]> {
+    return this.inner.listPushSubscriptions(filter);
   }
 
   // ==================== ORDERS ====================

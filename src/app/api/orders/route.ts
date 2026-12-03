@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { z } from 'zod';
 import {
   GUEST_QUOTE_COOKIE_NAME,
@@ -8,12 +8,80 @@ import {
   isStaffRole,
   isVerifiedMasterSession,
   readGuestQuotesCookie,
+  resolveUserPhoneVerified,
   signGuestQuotesToken,
 } from '@/lib/auth';
-import { getRepository } from '@/lib/db';
-import { getRequestLocale, st } from '@/lib/i18n-server';
+import { getRepository, type SnapFixRepository } from '@/lib/db';
+import { getRequestLocale, st, type ServerLocale } from '@/lib/i18n-server';
+import { sendCompanyNewOrderOrQuoteEmail } from '@/lib/maintenance-mailer';
 import { syncDueRecurringMaintenanceOrders } from '@/lib/recurring-maintenance';
+import { sendBackgroundPushToStaff } from '@/lib/web-push-server';
 import type { OrderStage, RepairOrder } from '@/types/snapfix';
+
+function resolveRequestBaseUrl(request: Request): string {
+  const configured = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  if (configured) return configured.replace(/\/+$/, '');
+  const forwardedHost = request.headers.get('x-forwarded-host')?.trim();
+  const forwardedProto = request.headers.get('x-forwarded-proto')?.trim() || 'https';
+  if (forwardedHost) {
+    return `${forwardedProto}://${forwardedHost}`;
+  }
+  try {
+    return new URL(request.url).origin;
+  } catch {
+    return 'https://universalsolder.vercel.app';
+  }
+}
+
+function scheduleNewOrderOrQuoteNotifications(params: {
+  repo: SnapFixRepository;
+  order: RepairOrder;
+  isQuote: boolean;
+  portalBaseUrl: string;
+  locale: ServerLocale;
+}) {
+  const { repo, order, isQuote, portalBaseUrl, locale } = params;
+  after(async () => {
+    try {
+      const [marketingConfig, workshopAddress, masterAdmins] = await Promise.all([
+        repo.getMarketingEmailConfig(),
+        repo.getWorkshopAddress(),
+        repo.listUsersByRoles(['MASTER_ADMIN']).catch(() => []),
+      ]);
+
+      const extraCompanyEmails = masterAdmins
+        .filter((u) => u.isActive !== false && u.email && u.email !== 'admin@snapfix.io')
+        .map((u) => u.email);
+
+      const deviceName = `${order.device.brand} ${order.device.model}`.trim();
+      const issuePreview = order.device.issueDescription.slice(0, 110);
+
+      await Promise.allSettled([
+        sendCompanyNewOrderOrQuoteEmail({
+          order,
+          isQuote,
+          marketingConfig,
+          extraCompanyEmails,
+          workshopAddress,
+          portalBaseUrl,
+          locale,
+        }),
+        sendBackgroundPushToStaff({
+          title: isQuote
+            ? `Nueva Cotización · ${order.orderNumber}`
+            : `Nueva Orden · ${order.orderNumber}`,
+          body: `${deviceName} (${order.customerName}) — ${issuePreview}`,
+          url: `/admin?order=${encodeURIComponent(order.orderNumber)}`,
+          tag: `universsolder-new-${order.orderNumber}`,
+          orderNumber: order.orderNumber,
+          kind: isQuote ? 'NEW_QUOTE' : 'NEW_ORDER',
+        }),
+      ]);
+    } catch (err) {
+      console.error('[POST /api/orders -> after notifications]', err);
+    }
+  });
+}
 
 export const dynamic = 'force-dynamic';
 
@@ -371,6 +439,15 @@ export async function POST(request: Request) {
         },
       });
 
+      const portalBaseUrl = resolveRequestBaseUrl(request);
+      scheduleNewOrderOrQuoteNotifications({
+        repo,
+        order,
+        isQuote: true,
+        portalBaseUrl,
+        locale,
+      });
+
       const guestToken = await signGuestQuotesToken({
         guestId,
         orderNumbers: [...(existingGuest?.orderNumbers ?? []), order.orderNumber],
@@ -390,6 +467,19 @@ export async function POST(request: Request) {
     }
 
     const activeUser = storedUser!;
+    if (activeUser.role === 'CLIENT' && !resolveUserPhoneVerified(activeUser)) {
+      return NextResponse.json(
+        {
+          code: 'PHONE_NOT_VERIFIED',
+          error: st(
+            locale,
+            'Debes verificar tu número de teléfono por SMS antes de crear una orden.',
+            'You must verify your phone number via SMS before creating an order.'
+          ),
+        },
+        { status: 403 }
+      );
+    }
     const resolvedEmail =
       parsed.data.customerEmail?.trim().toLowerCase() ||
       activeUser.email?.trim().toLowerCase() ||
@@ -419,6 +509,15 @@ export async function POST(request: Request) {
         pendingEvaluation: isPendingEval,
         quoteOrigin: parsed.data.quoteOrigin ?? (isPendingEval ? 'PORTAL' : undefined),
       },
+    });
+
+    const portalBaseUrl = resolveRequestBaseUrl(request);
+    scheduleNewOrderOrQuoteNotifications({
+      repo,
+      order,
+      isQuote: isPendingEval,
+      portalBaseUrl,
+      locale,
     });
 
     return NextResponse.json({ order }, { status: 201 });

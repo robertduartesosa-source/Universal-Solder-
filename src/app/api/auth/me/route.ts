@@ -11,10 +11,12 @@ export async function GET() {
       id: session.userId,
       email: session.email,
       phone: session.phone,
+      phoneVerified: session.phoneVerified,
       name: session.name,
       role: session.role,
       authProvider: session.authProvider,
       emailVerified: session.emailVerified,
+      keepSignedIn: session.keepSignedIn,
     },
   });
 }

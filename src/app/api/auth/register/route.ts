@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { getRepository } from '@/lib/db';
 import { getRequestLocale, st } from '@/lib/i18n-server';
 import { sendVerificationPinEmail } from '@/lib/maintenance-mailer';
-import { isValidOptionalPhone } from '@/lib/phone';
+import { isValidRequiredPhone } from '@/lib/phone';
 import {
   DEFERRED_REG_COOKIE_NAME,
   EMAIL_PIN_TTL_SECONDS,
@@ -15,8 +15,9 @@ import {
 const registerSchema = z.object({
   name: z.string().min(2),
   email: z.string().email(),
-  phone: z.string().optional(),
+  phone: z.string().min(7),
   password: z.string().min(6),
+  keepSignedIn: z.boolean().optional(),
   locale: z.enum(['es', 'en']).optional(),
 });
 
@@ -36,8 +37,8 @@ export async function POST(request: Request) {
         {
           error: st(
             headerLocale,
-            'Completa nombre, correo válido y contraseña de al menos 6 caracteres.',
-            'Enter your name, a valid email address, and a password of at least 6 characters.'
+            'Completa nombre, número de teléfono obligatorio, correo válido y contraseña de al menos 6 caracteres.',
+            'Enter your name, required phone number, valid email address, and a password of at least 6 characters.'
           ),
         },
         { status: 400 }
@@ -46,13 +47,13 @@ export async function POST(request: Request) {
 
     const locale = parsed.data.locale || headerLocale;
 
-    if (!isValidOptionalPhone(parsed.data.phone)) {
+    if (!isValidRequiredPhone(parsed.data.phone)) {
       return NextResponse.json(
         {
           error: st(
             locale,
-            'Ingresa un número de teléfono válido (entre 7 y 15 dígitos).',
-            'Enter a valid phone number (7 to 15 digits).'
+            'El número de teléfono es obligatorio y debe contener entre 7 y 15 dígitos.',
+            'A valid phone number (7 to 15 digits) is required.'
           ),
         },
         { status: 400 }
@@ -133,8 +134,9 @@ export async function POST(request: Request) {
       mode: 'register',
       name: parsed.data.name.trim(),
       email: normalizedEmail,
-      phone: parsed.data.phone?.trim() || undefined,
+      phone: parsed.data.phone.trim(),
       password: parsed.data.password,
+      keepSignedIn: parsed.data.keepSignedIn !== false,
       verificationCodeHash: hashEmailVerificationPin(normalizedEmail, verificationPin),
       verificationCodeExp: Math.floor(Date.now() / 1000) + EMAIL_PIN_TTL_SECONDS,
       verificationAttempts: 0,

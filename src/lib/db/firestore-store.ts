@@ -66,6 +66,8 @@ import type {
   OrderStage,
   RepairOrder,
   UserRole,
+  WebPushSubscriptionRecord,
+  WebPushVapidConfig,
   WorkshopAddress,
 } from '@/types/snapfix';
 import type {
@@ -77,6 +79,7 @@ import type {
   LocalPickupClientDecisionInput,
   LocalPickupDeviceCollectedInput,
   LocalPickupTechnicianQuoteInput,
+  SavePushSubscriptionInput,
   UpdateFinalRepairSummaryInput,
   UpdateRepairPhotosInput,
   RecordMaintenanceEmailInput,
@@ -411,6 +414,8 @@ export class FirestoreRepository implements SnapFixRepository {
       email: input.email.trim().toLowerCase(),
       name: input.name.trim(),
       phone: input.phone?.trim(),
+      phoneVerified:
+        input.phoneVerified ?? (input.authProvider === 'phone' || input.role !== 'CLIENT'),
       role: input.role,
       passwordHash: input.passwordHash,
       pinHash: input.pinHash,
@@ -443,6 +448,7 @@ export class FirestoreRepository implements SnapFixRepository {
       ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
       ...(patch.email !== undefined ? { email: patch.email.trim().toLowerCase() } : {}),
       ...(patch.phone !== undefined ? { phone: patch.phone.trim() } : {}),
+      ...(patch.phoneVerified !== undefined ? { phoneVerified: patch.phoneVerified } : {}),
       ...(patch.specialty !== undefined ? { specialty: patch.specialty.trim() } : {}),
       ...(patch.pinHash !== undefined ? { pinHash: patch.pinHash } : {}),
       ...(patch.pinEncrypted !== undefined ? { pinEncrypted: patch.pinEncrypted } : {}),
@@ -3367,4 +3373,126 @@ export class FirestoreRepository implements SnapFixRepository {
     return cleanOrder;
   }
 
+  async getWebPushVapidConfig(): Promise<WebPushVapidConfig | null> {
+    await this.ensureSeeded();
+    if (hasAdminCredentials()) {
+      const snap = await getAdminDb()
+        .collection('securityConfig')
+        .doc('webPushVapid')
+        .get();
+      if (!snap.exists) return null;
+      const data = snap.data() as Partial<WebPushVapidConfig>;
+      if (!data.publicKey || !data.privateKeyEncrypted) return null;
+      return {
+        publicKey: data.publicKey,
+        privateKeyEncrypted: data.privateKeyEncrypted,
+        subject: data.subject || 'mailto:soporte@universsolder.com',
+        createdAt: data.createdAt || new Date().toISOString(),
+      };
+    }
+
+    const snap = await getDoc(doc(getWebFirestoreDb(), 'securityConfig', 'webPushVapid'));
+    if (!snap.exists()) return null;
+    const data = snap.data() as Partial<WebPushVapidConfig>;
+    if (!data.publicKey || !data.privateKeyEncrypted) return null;
+    return {
+      publicKey: data.publicKey,
+      privateKeyEncrypted: data.privateKeyEncrypted,
+      subject: data.subject || 'mailto:soporte@universsolder.com',
+      createdAt: data.createdAt || new Date().toISOString(),
+    };
+  }
+
+  async saveWebPushVapidConfig(config: WebPushVapidConfig): Promise<WebPushVapidConfig> {
+    const clean = stripUndefined(config);
+    if (hasAdminCredentials()) {
+      await getAdminDb().collection('securityConfig').doc('webPushVapid').set(clean);
+    } else {
+      await setDoc(doc(getWebFirestoreDb(), 'securityConfig', 'webPushVapid'), clean);
+    }
+    return clean;
+  }
+
+  async savePushSubscription(
+    input: SavePushSubscriptionInput
+  ): Promise<WebPushSubscriptionRecord> {
+    await this.ensureSeeded();
+    const id = `sub_${crypto
+      .createHash('sha256')
+      .update(input.endpoint.trim())
+      .digest('hex')
+      .slice(0, 28)}`;
+    const now = new Date().toISOString();
+    const record: WebPushSubscriptionRecord = stripUndefined({
+      id,
+      userId: input.userId,
+      role: input.role,
+      userName: input.userName?.trim() || undefined,
+      endpoint: input.endpoint.trim(),
+      keys: {
+        p256dh: input.keys.p256dh.trim(),
+        auth: input.keys.auth.trim(),
+      },
+      userAgent: input.userAgent?.slice(0, 220) || undefined,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    if (hasAdminCredentials()) {
+      await getAdminDb().collection('pushSubscriptions').doc(id).set(record);
+    } else {
+      await setDoc(doc(getWebFirestoreDb(), 'pushSubscriptions', id), record);
+    }
+    return record;
+  }
+
+  async deletePushSubscription(endpoint: string, userId?: string): Promise<boolean> {
+    await this.ensureSeeded();
+    const id = `sub_${crypto
+      .createHash('sha256')
+      .update(endpoint.trim())
+      .digest('hex')
+      .slice(0, 28)}`;
+
+    if (hasAdminCredentials()) {
+      const ref = getAdminDb().collection('pushSubscriptions').doc(id);
+      const snap = await ref.get();
+      if (!snap.exists) return false;
+      const existing = snap.data() as WebPushSubscriptionRecord;
+      if (userId && existing.userId !== userId) return false;
+      await ref.delete();
+      return true;
+    }
+
+    const ref = doc(getWebFirestoreDb(), 'pushSubscriptions', id);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return false;
+    const existing = snap.data() as WebPushSubscriptionRecord;
+    if (userId && existing.userId !== userId) return false;
+    await deleteDoc(ref);
+    return true;
+  }
+
+  async listPushSubscriptions(filter?: {
+    roles?: UserRole[];
+    userId?: string;
+  }): Promise<WebPushSubscriptionRecord[]> {
+    await this.ensureSeeded();
+    let list: WebPushSubscriptionRecord[] = [];
+    if (hasAdminCredentials()) {
+      const snap = await getAdminDb().collection('pushSubscriptions').get();
+      list = snap.docs.map((d) => d.data() as WebPushSubscriptionRecord);
+    } else {
+      const snap = await getDocs(collection(getWebFirestoreDb(), 'pushSubscriptions'));
+      list = snap.docs.map((d) => d.data() as WebPushSubscriptionRecord);
+    }
+
+    if (filter?.roles && filter.roles.length > 0) {
+      list = list.filter((s) => filter.roles!.includes(s.role));
+    }
+    if (filter?.userId) {
+      list = list.filter((s) => s.userId === filter.userId);
+    }
+    return list;
+  }
 }

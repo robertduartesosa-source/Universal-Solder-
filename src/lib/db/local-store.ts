@@ -49,6 +49,8 @@ import type {
   OrderStage,
   RepairOrder,
   UserRole,
+  WebPushSubscriptionRecord,
+  WebPushVapidConfig,
   WorkshopAddress,
 } from '@/types/snapfix';
 import type {
@@ -60,6 +62,7 @@ import type {
   LocalPickupClientDecisionInput,
   LocalPickupDeviceCollectedInput,
   LocalPickupTechnicianQuoteInput,
+  SavePushSubscriptionInput,
   UpdateFinalRepairSummaryInput,
   UpdateRepairPhotosInput,
   RecordMaintenanceEmailInput,
@@ -87,6 +90,8 @@ interface LocalDatabase {
   workshopAddress?: WorkshopAddress;
   fulfillmentMethodsConfig?: FulfillmentMethodsConfig;
   marketingEmailConfig?: MarketingEmailConfig;
+  webPushVapidConfig?: WebPushVapidConfig;
+  pushSubscriptions?: WebPushSubscriptionRecord[];
 }
 
 const DATA_DIR = path.join(process.cwd(), '.snapfix-data');
@@ -231,6 +236,8 @@ export class LocalJsonRepository implements SnapFixRepository {
       email: input.email.trim().toLowerCase(),
       name: input.name.trim(),
       phone: input.phone?.trim(),
+      phoneVerified:
+        input.phoneVerified ?? (input.authProvider === 'phone' || input.role !== 'CLIENT'),
       role: input.role,
       passwordHash: input.passwordHash,
       pinHash: input.pinHash,
@@ -261,6 +268,7 @@ export class LocalJsonRepository implements SnapFixRepository {
       ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
       ...(patch.email !== undefined ? { email: patch.email.trim().toLowerCase() } : {}),
       ...(patch.phone !== undefined ? { phone: patch.phone.trim() } : {}),
+      ...(patch.phoneVerified !== undefined ? { phoneVerified: patch.phoneVerified } : {}),
       ...(patch.specialty !== undefined ? { specialty: patch.specialty.trim() } : {}),
       ...(patch.pinHash !== undefined ? { pinHash: patch.pinHash } : {}),
       ...(patch.pinEncrypted !== undefined ? { pinEncrypted: patch.pinEncrypted } : {}),
@@ -2285,5 +2293,83 @@ export class LocalJsonRepository implements SnapFixRepository {
     db.orders[index] = order;
     writeDb(db);
     return order;
+  }
+
+  async getWebPushVapidConfig(): Promise<WebPushVapidConfig | null> {
+    const db = readDb();
+    return db.webPushVapidConfig ? { ...db.webPushVapidConfig } : null;
+  }
+
+  async saveWebPushVapidConfig(config: WebPushVapidConfig): Promise<WebPushVapidConfig> {
+    const db = readDb();
+    db.webPushVapidConfig = { ...config };
+    writeDb(db);
+    return db.webPushVapidConfig;
+  }
+
+  async savePushSubscription(
+    input: SavePushSubscriptionInput
+  ): Promise<WebPushSubscriptionRecord> {
+    const db = readDb();
+    if (!db.pushSubscriptions) db.pushSubscriptions = [];
+    const endpoint = input.endpoint.trim();
+    const id = `sub_${crypto
+      .createHash('sha256')
+      .update(endpoint)
+      .digest('hex')
+      .slice(0, 28)}`;
+    const now = new Date().toISOString();
+    const record: WebPushSubscriptionRecord = {
+      id,
+      userId: input.userId,
+      role: input.role,
+      userName: input.userName?.trim() || undefined,
+      endpoint,
+      keys: {
+        p256dh: input.keys.p256dh.trim(),
+        auth: input.keys.auth.trim(),
+      },
+      userAgent: input.userAgent?.slice(0, 220) || undefined,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const idx = db.pushSubscriptions.findIndex((s) => s.id === id || s.endpoint === endpoint);
+    if (idx >= 0) {
+      db.pushSubscriptions[idx] = { ...record, createdAt: db.pushSubscriptions[idx].createdAt };
+    } else {
+      db.pushSubscriptions.push(record);
+    }
+    writeDb(db);
+    return record;
+  }
+
+  async deletePushSubscription(endpoint: string, userId?: string): Promise<boolean> {
+    const db = readDb();
+    if (!db.pushSubscriptions) return false;
+    const target = endpoint.trim();
+    const before = db.pushSubscriptions.length;
+    db.pushSubscriptions = db.pushSubscriptions.filter((s) => {
+      if (s.endpoint !== target) return true;
+      if (userId && s.userId !== userId) return true;
+      return false;
+    });
+    if (db.pushSubscriptions.length === before) return false;
+    writeDb(db);
+    return true;
+  }
+
+  async listPushSubscriptions(filter?: {
+    roles?: UserRole[];
+    userId?: string;
+  }): Promise<WebPushSubscriptionRecord[]> {
+    const db = readDb();
+    let list = [...(db.pushSubscriptions ?? [])];
+    if (filter?.roles && filter.roles.length > 0) {
+      list = list.filter((s) => filter.roles!.includes(s.role));
+    }
+    if (filter?.userId) {
+      list = list.filter((s) => s.userId === filter.userId);
+    }
+    return list;
   }
 }

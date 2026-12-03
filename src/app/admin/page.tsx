@@ -45,13 +45,18 @@ import TechnicianDiagnosticBuilder from '@/components/TechnicianDiagnosticBuilde
 import WarrantyScanBanner from '@/components/WarrantyScanBanner';
 import {
   getBrowserNotificationPermission,
+  getCurrentDevicePushSubscribed,
   getStoredQuoteAlertsEnabled,
+  isIosBrowserNotInstalled,
   isPendingQuoteOrder,
   playNewQuoteChime,
   requestBrowserNotificationPermission,
+  sendServerTestWebPush,
   setStoredQuoteAlertsEnabled,
   showNewQuoteBrowserNotification,
   showNotificationsActivatedTest,
+  subscribeCurrentDeviceToWebPush,
+  unsubscribeCurrentDeviceFromWebPush,
   type BrowserNotificationState,
 } from '@/lib/quote-notifications';
 import {
@@ -114,13 +119,43 @@ function AdminWorkshopContent() {
   const [notificationPermission, setNotificationPermission] =
     useState<BrowserNotificationState>('default');
   const [alertsEnabled, setAlertsEnabled] = useState(true);
+  const [pushSubscribed, setPushSubscribed] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushNotice, setPushNotice] = useState<string | null>(null);
+  const [iosNeedsInstallHint, setIosNeedsInstallHint] = useState(false);
   const [recentIncomingQuotes, setRecentIncomingQuotes] = useState<RepairOrder[]>([]);
   const [claimingQuoteOrderNum, setClaimingQuoteOrderNum] = useState<string | null>(null);
 
   useEffect(() => {
-    setNotificationPermission(getBrowserNotificationPermission());
-    setAlertsEnabled(getStoredQuoteAlertsEnabled());
-  }, []);
+    const perm = getBrowserNotificationPermission();
+    const enabled = getStoredQuoteAlertsEnabled();
+    setNotificationPermission(perm);
+    setAlertsEnabled(enabled);
+    setIosNeedsInstallHint(isIosBrowserNotInstalled());
+
+    if (!isStaff) return;
+    let active = true;
+    void (async () => {
+      const alreadySub = await getCurrentDevicePushSubscribed();
+      if (!active) return;
+      if (alreadySub) {
+        setPushSubscribed(true);
+        if (perm === 'granted' && enabled) {
+          // Mantiene sincronizada la suscripción con la sesión del servidor
+          await subscribeCurrentDeviceToWebPush();
+        }
+      } else if (perm === 'granted' && enabled) {
+        const res = await subscribeCurrentDeviceToWebPush();
+        if (active && res.ok) {
+          setPushSubscribed(true);
+        }
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [isStaff]);
 
   const focusOrderInWorkspace = useCallback((order: RepairOrder) => {
     setSelectedOrder(order);
@@ -136,28 +171,92 @@ function AdminWorkshopContent() {
   }, []);
 
   const handleEnableBrowserNotifications = useCallback(async () => {
-    const nextPerm = await requestBrowserNotificationPermission();
-    setNotificationPermission(nextPerm);
-    if (nextPerm === 'granted') {
-      setAlertsEnabled(true);
-      setStoredQuoteAlertsEnabled(true);
-      playNewQuoteChime();
-      showNotificationsActivatedTest(locale);
+    setPushBusy(true);
+    setPushNotice(null);
+    try {
+      const nextPerm = await requestBrowserNotificationPermission();
+      setNotificationPermission(nextPerm);
+      if (nextPerm === 'granted') {
+        setAlertsEnabled(true);
+        setStoredQuoteAlertsEnabled(true);
+        const subRes = await subscribeCurrentDeviceToWebPush();
+        if (subRes.ok) {
+          setPushSubscribed(true);
+          setPushNotice(
+            t(
+              'Listo: recibirás notificaciones en este dispositivo incluso con la app o el navegador cerrados.',
+              'Ready: you will receive alerts on this device even when the app or browser is closed.'
+            )
+          );
+          playNewQuoteChime();
+          const testRes = await sendServerTestWebPush();
+          if (!testRes.ok) {
+            showNotificationsActivatedTest(locale);
+          }
+        } else {
+          setPushNotice(subRes.error || null);
+          playNewQuoteChime();
+          showNotificationsActivatedTest(locale);
+        }
+      }
+    } finally {
+      setPushBusy(false);
     }
-  }, [locale]);
+  }, [locale, t]);
 
-  const handleToggleAlertsEnabled = useCallback(() => {
-    setAlertsEnabled((prev) => {
-      const next = !prev;
+  const handleToggleAlertsEnabled = useCallback(async () => {
+    setPushBusy(true);
+    setPushNotice(null);
+    try {
+      const next = !alertsEnabled;
+      setAlertsEnabled(next);
       setStoredQuoteAlertsEnabled(next);
-      return next;
-    });
-  }, []);
+      if (next) {
+        const subRes = await subscribeCurrentDeviceToWebPush();
+        setPushSubscribed(subRes.ok);
+        if (subRes.ok) {
+          setPushNotice(
+            t(
+              'Push en segundo plano reactivado en este dispositivo.',
+              'Background push re-enabled on this device.'
+            )
+          );
+        }
+      } else {
+        await unsubscribeCurrentDeviceFromWebPush();
+        setPushSubscribed(false);
+        setPushNotice(
+          t(
+            'Push pausado en este dispositivo.',
+            'Push paused on this device.'
+          )
+        );
+      }
+    } finally {
+      setPushBusy(false);
+    }
+  }, [alertsEnabled, t]);
 
-  const handleTestBrowserNotification = useCallback(() => {
-    playNewQuoteChime();
-    showNotificationsActivatedTest(locale);
-  }, [locale]);
+  const handleTestBrowserNotification = useCallback(async () => {
+    setPushBusy(true);
+    setPushNotice(null);
+    try {
+      playNewQuoteChime();
+      const testRes = await sendServerTestWebPush();
+      if (testRes.ok) {
+        setPushNotice(
+          t(
+            'Notificación Push real enviada a tu teléfono desde el servidor.',
+            'Real background Push sent to your phone from the server.'
+          )
+        );
+      } else {
+        showNotificationsActivatedTest(locale);
+      }
+    } finally {
+      setPushBusy(false);
+    }
+  }, [locale, t]);
   const [scanInput, setScanInput] = useState('');
   const [claimFilter, setClaimFilter] = useState<'ALL' | 'AVAILABLE' | 'CLAIMED'>('ALL');
   const [stageFilter, setStageFilter] = useState<OrderStage | 'ALL'>('ALL');
@@ -948,10 +1047,14 @@ function AdminWorkshopContent() {
           claimingOrderNumber={claimingQuoteOrderNum}
           notificationPermission={notificationPermission}
           alertsEnabled={alertsEnabled}
+          pushSubscribed={pushSubscribed}
+          pushBusy={pushBusy}
+          pushNotice={pushNotice}
+          iosNeedsInstallHint={iosNeedsInstallHint}
           recentIncomingQuotes={recentIncomingQuotes}
           onEnableNotifications={() => void handleEnableBrowserNotifications()}
-          onToggleAlertsEnabled={handleToggleAlertsEnabled}
-          onTestNotification={handleTestBrowserNotification}
+          onToggleAlertsEnabled={() => void handleToggleAlertsEnabled()}
+          onTestNotification={() => void handleTestBrowserNotification()}
           onDismissIncoming={(orderNum) =>
             setRecentIncomingQuotes((prev) =>
               prev.filter((item) => item.orderNumber !== orderNum)

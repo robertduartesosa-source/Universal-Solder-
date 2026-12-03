@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import {
   ArrowLeft,
   Cpu,
@@ -27,7 +27,7 @@ import {
   Truck,
   Lock,
 } from 'lucide-react';
-import { apiFetch } from '@/lib/api-client';
+import { apiFetch, isApiError } from '@/lib/api-client';
 import { subscribeToOrdersSync } from '@/lib/live-sync';
 import {
   computeMaintenanceState,
@@ -69,6 +69,7 @@ import type { RepairOrder, WorkshopAddress } from '@/types/snapfix';
 
 export default function OrderTrackingDetailPage() {
   const params = useParams<{ orderNumber: string }>();
+  const router = useRouter();
   const { user } = useAuth();
   const { locale, t } = useLanguage();
   const rawOrderKey = params?.orderNumber ? decodeURIComponent(params.orderNumber) : '';
@@ -240,6 +241,16 @@ export default function OrderTrackingDetailPage() {
           setWorkshopAddress(addrRes.address);
         }
       } catch (err) {
+        if (isApiError(err) && err.status === 404) {
+          const isDeletedGuest = Boolean(err.data?.deletedGuestQuote);
+          // Si la orden/cotización fue eliminada mientras la veía (o era del cliente), desaparecerá y llevará al inicio
+          if (silent || isDeletedGuest || user?.role === 'CLIENT') {
+            setOrder(null);
+            setError(null);
+            router.replace('/');
+            return;
+          }
+        }
         if (!silent) {
           setError(
             err instanceof Error
@@ -254,7 +265,7 @@ export default function OrderTrackingDetailPage() {
         }
       }
     },
-    [rawOrderKey, t]
+    [rawOrderKey, router, t, user?.role]
   );
 
   useEffect(() => {

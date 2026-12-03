@@ -17,6 +17,7 @@ const masterSetupSchema = z.object({
   name: z.string().min(2),
   email: z.string().email(),
   password: z.string().min(6),
+  keepSignedIn: z.boolean().optional(),
   locale: z.enum(['es', 'en']).optional(),
 });
 
@@ -145,6 +146,7 @@ export async function POST(request: Request) {
       name: parsed.data.name.trim(),
       email: normalizedEmail,
       password: parsed.data.password,
+      keepSignedIn: parsed.data.keepSignedIn !== false,
       verificationCodeHash: hashEmailVerificationPin(normalizedEmail, verificationPin),
       verificationCodeExp: Math.floor(Date.now() / 1000) + EMAIL_PIN_TTL_SECONDS,
       verificationAttempts: 0,

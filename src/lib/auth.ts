@@ -6,6 +6,17 @@ import type { AuthProviderType, UserProfile, UserRole } from '@/types/snapfix';
 export const SESSION_COOKIE_NAME = 'snapfix_session';
 export const PENDING_REG_COOKIE_NAME = 'snapfix_pending_reg';
 export const GUEST_QUOTE_COOKIE_NAME = 'snapfix_guest_quotes';
+export const SESSION_PERSISTENT_MAX_AGE_SECONDS = 60 * 60 * 24 * 90; // 90 días
+
+export function buildSessionCookieOptions(keepSignedIn = true) {
+  return {
+    httpOnly: true,
+    sameSite: 'lax' as const,
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    ...(keepSignedIn ? { maxAge: SESSION_PERSISTENT_MAX_AGE_SECONDS } : {}),
+  };
+}
 
 export interface GuestQuotesPayload {
   purpose: 'GUEST_QUOTES';
@@ -34,10 +45,22 @@ export interface SessionPayload {
   userId: string;
   email: string;
   phone?: string;
+  phoneVerified: boolean;
   name: string;
   role: UserRole;
   authProvider: AuthProviderType;
   emailVerified: boolean;
+  keepSignedIn: boolean;
+}
+
+export function resolveUserPhoneVerified(user: {
+  role: UserRole;
+  authProvider?: AuthProviderType | string;
+  phoneVerified?: boolean;
+}): boolean {
+  if (user.role !== 'CLIENT') return true;
+  if (user.authProvider === 'phone') return true;
+  return Boolean(user.phoneVerified);
 }
 
 export interface PendingRegistrationPayload {
@@ -63,23 +86,30 @@ export interface MasterPinGatePayload {
   purpose: 'MASTER_PIN_GATE';
 }
 
-export async function signSessionToken(user: UserProfile): Promise<string> {
+export async function signSessionToken(
+  user: UserProfile,
+  options?: { keepSignedIn?: boolean }
+): Promise<string> {
+  const keepSignedIn = options?.keepSignedIn !== false;
   const emailVerified =
     user.role === 'ADMIN' ||
     isAutoVerifiedAuthProvider(user.authProvider) ||
     (user.role === 'TECHNICIAN' ? user.emailVerified !== false : Boolean(user.emailVerified));
+  const phoneVerified = resolveUserPhoneVerified(user);
   return new SignJWT({
     userId: user.id,
     email: user.email || '',
     phone: user.phone || undefined,
+    phoneVerified,
     name: user.name,
     role: user.role,
     authProvider: normalizeAuthProvider(user.authProvider),
     emailVerified,
+    keepSignedIn,
   })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
-    .setExpirationTime('7d')
+    .setExpirationTime(keepSignedIn ? '90d' : '12h')
     .sign(getJwtSecret());
 }
 
@@ -192,14 +222,21 @@ export async function verifySessionToken(token: string): Promise<SessionPayload 
     ) {
       return null;
     }
+    const role = payload.role as UserRole;
+    const authProvider = normalizeAuthProvider(payload.authProvider);
     return {
       userId: payload.userId,
       email: payload.email,
       phone: typeof payload.phone === 'string' ? payload.phone : undefined,
+      phoneVerified:
+        typeof payload.phoneVerified === 'boolean'
+          ? payload.phoneVerified
+          : resolveUserPhoneVerified({ role, authProvider }),
       name: payload.name,
-      role: payload.role as UserRole,
-      authProvider: normalizeAuthProvider(payload.authProvider),
+      role,
+      authProvider,
       emailVerified: Boolean(payload.emailVerified),
+      keepSignedIn: payload.keepSignedIn !== false,
     };
   } catch {
     return null;
@@ -301,10 +338,12 @@ export async function getCurrentSession(): Promise<SessionPayload | null> {
       userId: dbUser.id,
       email: dbUser.email || '',
       phone: dbUser.phone,
+      phoneVerified: resolveUserPhoneVerified(dbUser),
       name: dbUser.name,
       role: dbUser.role,
       authProvider: normalizeAuthProvider(dbUser.authProvider),
       emailVerified,
+      keepSignedIn: session.keepSignedIn,
     };
   } catch {
     return null;

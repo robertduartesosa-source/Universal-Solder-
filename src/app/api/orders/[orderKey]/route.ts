@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { z } from 'zod';
 import {
   GUEST_QUOTE_COOKIE_NAME,
@@ -10,6 +10,7 @@ import {
 import { getRepository } from '@/lib/db';
 import { getRequestLocale, st } from '@/lib/i18n-server';
 import { isWarrantyKey, normalizeOrderKey } from '@/lib/order-key';
+import { sendBackgroundPushToStaff } from '@/lib/web-push-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,16 +39,49 @@ export async function GET(
     const order = await repo.findOrderByKey(decodedKey);
 
     if (!order) {
-      return NextResponse.json(
+      const normalizedDecoded = normalizeOrderKey(decodedKey);
+      const guestCookie = await readGuestQuotesCookie();
+      const hadGuestQuote = Boolean(
+        guestCookie?.orderNumbers.some(
+          (n) => normalizeOrderKey(n) === normalizedDecoded
+        )
+      );
+
+      const notFoundRes = NextResponse.json(
         {
+          code: 'ORDER_NOT_FOUND',
+          deletedGuestQuote: hadGuestQuote,
           error: st(
             locale,
             `No se encontró ninguna orden con la llave "${orderKey}".`,
             `No order found with key "${orderKey}".`
           ),
         },
-        { status: 404 }
+        { status: 404, headers: NO_STORE_HEADERS }
       );
+
+      if (hadGuestQuote && guestCookie) {
+        const remaining = guestCookie.orderNumbers.filter(
+          (n) => normalizeOrderKey(n) !== normalizedDecoded
+        );
+        if (remaining.length === 0) {
+          notFoundRes.cookies.delete(GUEST_QUOTE_COOKIE_NAME);
+        } else {
+          const refreshedToken = await signGuestQuotesToken({
+            guestId: guestCookie.guestId,
+            orderNumbers: remaining,
+          });
+          notFoundRes.cookies.set(GUEST_QUOTE_COOKIE_NAME, refreshedToken, {
+            httpOnly: true,
+            sameSite: 'lax',
+            secure: process.env.NODE_ENV === 'production',
+            path: '/',
+            maxAge: 60 * 60 * 24 * 7,
+          });
+        }
+      }
+
+      return notFoundRes;
     }
 
     // Todos los técnicos y administradores pueden consultar cualquier orden (activa o archivada,
@@ -135,6 +169,20 @@ export async function PATCH(
         );
       }
 
+      if (session.role === 'CLIENT' && !session.phoneVerified) {
+        return NextResponse.json(
+          {
+            code: 'PHONE_NOT_VERIFIED',
+            error: st(
+              locale,
+              'Debes verificar tu número de teléfono por SMS antes de aceptar la cotización.',
+              'You must verify your phone number via SMS before accepting the quote.'
+            ),
+          },
+          { status: 403 }
+        );
+      }
+
       const sessionEmail = session.email.trim().toLowerCase();
       const isExistingOwner =
         existing.userId === session.userId ||
@@ -180,6 +228,19 @@ export async function PATCH(
             }
           : undefined,
       });
+
+      if (updated) {
+        after(async () => {
+          await sendBackgroundPushToStaff({
+            title: `Cotización Aceptada · ${updated.orderNumber}`,
+            body: `${updated.customerName} aceptó el presupuesto para ${updated.device.brand} ${updated.device.model}.`,
+            url: `/admin?order=${encodeURIComponent(updated.orderNumber)}`,
+            tag: `universsolder-approved-${updated.orderNumber}`,
+            orderNumber: updated.orderNumber,
+            kind: 'QUOTE_ACCEPTED',
+          });
+        });
+      }
 
       const response = NextResponse.json({ order: updated });
       if (shouldTransferOwnership && guestCookie) {

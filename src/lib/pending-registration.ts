@@ -14,6 +14,7 @@ export interface DeferredAccountPayload {
   pinHash?: string;
   techProfileId?: string;
   masterUserId?: string;
+  keepSignedIn?: boolean;
   mode?: 'register' | 'verify_existing';
   existingUserId?: string;
   verificationCodeHash: string;
@@ -115,6 +116,8 @@ export function decryptDeferredAccount(token: string): DeferredAccountPayload | 
         typeof parsed.techProfileId === 'string' ? parsed.techProfileId : undefined,
       masterUserId:
         typeof parsed.masterUserId === 'string' ? parsed.masterUserId : undefined,
+      keepSignedIn:
+        typeof parsed.keepSignedIn === 'boolean' ? parsed.keepSignedIn : true,
       mode: parsed.mode === 'verify_existing' ? 'verify_existing' : 'register',
       existingUserId:
         typeof parsed.existingUserId === 'string' ? parsed.existingUserId : undefined,

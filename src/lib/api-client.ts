@@ -27,6 +27,29 @@ function extractOrderNumberFromPath(path: string): string | undefined {
   }
 }
 
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+  data?: Record<string, unknown>;
+
+  constructor(
+    message: string,
+    status: number,
+    code?: string,
+    data?: Record<string, unknown>
+  ) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.data = data;
+  }
+}
+
+export function isApiError(error: unknown): error is ApiError {
+  return error instanceof ApiError;
+}
+
 export async function apiFetch<T>(
   path: string,
   options: RequestInit = {}
@@ -44,15 +67,16 @@ export async function apiFetch<T>(
     },
   });
 
-  const data = await res.json().catch(() => ({}));
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) {
-    throw new Error(
+    const message =
       typeof data?.error === 'string'
         ? data.error
         : locale === 'en'
           ? `Server error (${res.status})`
-          : `Error de servidor (${res.status})`
-    );
+          : `Error de servidor (${res.status})`;
+    const code = typeof data?.code === 'string' ? data.code : undefined;
+    throw new ApiError(message, res.status, code, data);
   }
 
   // Notifica al instante a otras pestañas (taller <-> cliente) cuando cambia una orden o disponibilidad

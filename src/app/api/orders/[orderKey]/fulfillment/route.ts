@@ -1,9 +1,10 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getCurrentSession, isStaffRole } from '@/lib/auth';
 import { getRepository } from '@/lib/db';
 import { getRequestLocale, st } from '@/lib/i18n-server';
 import { getFulfillmentChangeBlockReason } from '@/lib/warranty';
+import { sendBackgroundPushToStaff } from '@/lib/web-push-server';
 
 const addressSchema = z.object({
   streetAddress: z.string().min(3),
@@ -56,6 +57,20 @@ export async function POST(
           ),
         },
         { status: 401 }
+      );
+    }
+
+    if (session.role === 'CLIENT' && !session.phoneVerified) {
+      return NextResponse.json(
+        {
+          code: 'PHONE_NOT_VERIFIED',
+          error: st(
+            locale,
+            'Debes verificar tu número de teléfono por SMS antes de confirmar el envío o entrega.',
+            'You must verify your phone number via SMS before confirming shipping or delivery.'
+          ),
+        },
+        { status: 403 }
       );
     }
 
@@ -194,6 +209,19 @@ export async function POST(
     const awaitingLocalPickupAgreement =
       updated.fulfillmentMethod === 'LOCAL_PICKUP' &&
       updated.localPickup?.status !== 'MUTUALLY_ACCEPTED';
+
+    after(async () => {
+      await sendBackgroundPushToStaff({
+        title: awaitingLocalPickupAgreement
+          ? `Retiro Local Solicitado · ${updated.orderNumber}`
+          : `Entrega Confirmada · ${updated.orderNumber}`,
+        body: `${updated.customerName} confirmó envío/entrega para ${updated.device.brand} ${updated.device.model}.`,
+        url: `/admin?order=${encodeURIComponent(updated.orderNumber)}`,
+        tag: `universsolder-fulfillment-${updated.orderNumber}`,
+        orderNumber: updated.orderNumber,
+        kind: 'FULFILLMENT_CONFIRMED',
+      });
+    });
 
     return NextResponse.json({
       order: updated,

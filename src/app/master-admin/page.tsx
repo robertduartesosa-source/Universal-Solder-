@@ -33,6 +33,17 @@ import { MobileCollapsibleCard } from '@/components/MobileAppPrimitives';
 import { apiFetch } from '@/lib/api-client';
 import { subscribeToOrdersSync } from '@/lib/live-sync';
 import { DEFAULT_MARKETING_EMAIL_CONFIG } from '@/lib/maintenance';
+import {
+  getBrowserNotificationPermission,
+  getCurrentDevicePushSubscribed,
+  getStoredQuoteAlertsEnabled,
+  requestBrowserNotificationPermission,
+  sendServerTestWebPush,
+  setStoredQuoteAlertsEnabled,
+  subscribeCurrentDeviceToWebPush,
+  unsubscribeCurrentDeviceFromWebPush,
+  type BrowserNotificationState,
+} from '@/lib/quote-notifications';
 import { DEFAULT_WORKSHOP_ADDRESS, formatWorkshopCityStateZip } from '@/lib/ups';
 import type {
   MarketingEmailConfig,
@@ -92,6 +103,58 @@ export default function MasterAdminPage() {
     'management' | 'orders' | 'notifications' | 'archived'
   >('management');
   const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [masterPushPerm, setMasterPushPerm] =
+    useState<BrowserNotificationState>('default');
+  const [masterPushSubscribed, setMasterPushSubscribed] = useState(false);
+  const [masterPushBusy, setMasterPushBusy] = useState(false);
+
+  useEffect(() => {
+    const perm = getBrowserNotificationPermission();
+    const enabled = getStoredQuoteAlertsEnabled();
+    setMasterPushPerm(perm);
+    if (!isMaster) return;
+    let active = true;
+    void (async () => {
+      const sub = await getCurrentDevicePushSubscribed();
+      if (!active) return;
+      if (sub) {
+        setMasterPushSubscribed(true);
+        if (perm === 'granted' && enabled) {
+          await subscribeCurrentDeviceToWebPush();
+        }
+      } else if (perm === 'granted' && enabled) {
+        const res = await subscribeCurrentDeviceToWebPush();
+        if (active && res.ok) setMasterPushSubscribed(true);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [isMaster]);
+
+  async function handleToggleMasterPhonePush() {
+    setMasterPushBusy(true);
+    try {
+      if (masterPushSubscribed) {
+        await unsubscribeCurrentDeviceFromWebPush();
+        setMasterPushSubscribed(false);
+        setStoredQuoteAlertsEnabled(false);
+      } else {
+        const perm = await requestBrowserNotificationPermission();
+        setMasterPushPerm(perm);
+        if (perm === 'granted') {
+          setStoredQuoteAlertsEnabled(true);
+          const subRes = await subscribeCurrentDeviceToWebPush();
+          if (subRes.ok) {
+            setMasterPushSubscribed(true);
+            await sendServerTestWebPush();
+          }
+        }
+      }
+    } finally {
+      setMasterPushBusy(false);
+    }
+  }
 
   const [currentMasterPin, setCurrentMasterPin] = useState('');
   const [newMasterPin, setNewMasterPin] = useState('');
@@ -687,6 +750,25 @@ export default function MasterAdminPage() {
         </div>
 
         <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-0.5 md:flex-wrap md:overflow-visible md:pb-0">
+          {masterPushPerm !== 'unsupported' && masterPushPerm !== 'denied' && (
+            <button
+              type="button"
+              disabled={masterPushBusy}
+              onClick={() => void handleToggleMasterPhonePush()}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-2xl px-3.5 py-2.5 text-xs font-extrabold transition disabled:opacity-60 md:gap-2 md:px-4 md:py-3 ${
+                masterPushSubscribed
+                  ? 'border border-snap-green bg-snap-green/20 text-snap-green hover:bg-snap-green hover:text-slate-950'
+                  : 'border border-amber-400/60 bg-amber-400/15 text-amber-200 hover:bg-snap-green hover:text-slate-950'
+              }`}
+            >
+              <BellRing className="h-4 w-4" />
+              {masterPushBusy
+                ? t('Guardando...', 'Saving...')
+                : masterPushSubscribed
+                  ? t('Push Activo', 'Push Active')
+                  : t('Activar Push en Teléfono', 'Enable Phone Push')}
+            </button>
+          )}
           <button
             type="button"
             onClick={() =>

@@ -505,3 +505,234 @@ export async function sendVerificationPinEmail(params: {
     };
   }
 }
+
+/**
+ * Envía automáticamente un correo de alerta al correo de la compañía (y al Admin Máster si es distinto)
+ * cada vez que un cliente crea una nueva cotización online o una nueva orden de reparación.
+ */
+export async function sendCompanyNewOrderOrQuoteEmail(params: {
+  order: RepairOrder;
+  isQuote: boolean;
+  marketingConfig: MarketingEmailConfig;
+  extraCompanyEmails?: string[];
+  workshopAddress: WorkshopAddress;
+  portalBaseUrl: string;
+  locale?: ServerLocale;
+}): Promise<{ sent: boolean; recipients: string[]; errorMessage?: string }> {
+  const {
+    order,
+    isQuote,
+    marketingConfig,
+    extraCompanyEmails = [],
+    workshopAddress,
+    portalBaseUrl,
+    locale = 'es',
+  } = params;
+
+  const fromEmail =
+    marketingConfig.marketingEmail?.trim().toLowerCase() ||
+    process.env.SMTP_USER?.trim().toLowerCase() ||
+    '';
+  const senderName =
+    marketingConfig.senderName?.trim() || workshopAddress.facilityName || 'UniversSolder';
+
+  const recipientSet = new Set<string>();
+  const candidates = [
+    marketingConfig.marketingEmail,
+    ...extraCompanyEmails,
+    process.env.COMPANY_NOTIFICATION_EMAIL,
+    process.env.SMTP_USER,
+  ];
+  for (const raw of candidates) {
+    const cleaned = raw?.trim().toLowerCase() || '';
+    if (cleaned && cleaned.includes('@') && cleaned !== 'admin@snapfix.io') {
+      recipientSet.add(cleaned);
+    }
+  }
+  const recipients = Array.from(recipientSet);
+
+  const inferred = fromEmail ? inferSmtpServer(fromEmail) : null;
+  const customHost =
+    marketingConfig.smtpHost?.trim() || process.env.SMTP_HOST?.trim() || '';
+  const usingCustomHost = Boolean(customHost);
+
+  const smtpHost = usingCustomHost ? customHost : inferred?.host || '';
+  const smtpPort = usingCustomHost
+    ? marketingConfig.smtpPort ||
+      (process.env.SMTP_PORT ? Number(process.env.SMTP_PORT) : 587)
+    : inferred?.port || 587;
+
+  const smtpSecure =
+    smtpPort === 465
+      ? true
+      : smtpPort === 587 || smtpPort === 25
+        ? false
+        : usingCustomHost
+          ? Boolean(marketingConfig.smtpSecure)
+          : Boolean(inferred?.secure);
+
+  const smtpUser =
+    marketingConfig.smtpUser?.trim() ||
+    process.env.SMTP_USER?.trim() ||
+    fromEmail;
+  const rawPassword =
+    decryptSecret(marketingConfig.smtpPasswordEncrypted) ||
+    process.env.SMTP_PASS?.trim() ||
+    '';
+  const smtpPassword =
+    smtpHost === 'smtp.gmail.com' ? rawPassword.replace(/\s+/g, '') : rawPassword;
+
+  if (!fromEmail || !smtpHost || !smtpPassword || recipients.length === 0) {
+    return {
+      sent: false,
+      recipients,
+      errorMessage: 'SMTP o correo de compañía no configurado.',
+    };
+  }
+
+  const deviceName = `${order.device.brand} ${order.device.model}`.trim();
+  const photoCount = order.device.photoDataUrls?.length || 0;
+  const adminOrderUrl = `${portalBaseUrl.replace(/\/$/, '')}/admin?order=${encodeURIComponent(order.orderNumber)}`;
+
+  const badgeText = isQuote
+    ? locale === 'en'
+      ? 'NEW ONLINE QUOTE'
+      : 'NUEVA COTIZACIÓN ONLINE'
+    : locale === 'en'
+      ? 'NEW REPAIR ORDER'
+      : 'NUEVA ORDEN DE REPARACIÓN';
+
+  const subject = isQuote
+    ? locale === 'en'
+      ? `New Quote Request · ${order.orderNumber} (${deviceName})`
+      : `Nueva Cotización · ${order.orderNumber} (${deviceName})`
+    : locale === 'en'
+      ? `New Repair Order · ${order.orderNumber} (${deviceName})`
+      : `Nueva Orden de Reparación · ${order.orderNumber} (${deviceName})`;
+
+  const textBody = [
+    `${badgeText} — ${order.orderNumber}`,
+    '',
+    `Equipo / Device: ${deviceName} (${order.device.category})`,
+    order.device.serialNumber ? `Serie / Serial: ${order.device.serialNumber}` : '',
+    `Cliente / Client: ${order.customerName}`,
+    order.customerPhone ? `Teléfono / Phone: ${order.customerPhone}` : '',
+    order.customerEmail ? `Correo / Email: ${order.customerEmail}` : '',
+    `Fotos adjuntas / Photos: ${photoCount}`,
+    '',
+    `Falla reportada / Reported issue:`,
+    order.device.issueDescription,
+    '',
+    `Abrir en el Panel del Taller / Open in Workshop Portal:`,
+    adminOrderUrl,
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const htmlBody = `<!doctype html>
+<html>
+  <body style="margin:0;padding:24px;background:#f8fafc;font-family:Inter,system-ui,-apple-system,sans-serif;color:#0f172a;">
+    <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:20px;overflow:hidden;">
+      <div style="background:#0f172a;padding:22px 24px;color:#ffffff;">
+        <p style="margin:0;font-size:11px;font-weight:800;letter-spacing:0.12em;text-transform:uppercase;color:#00d64f;">
+          ${escapeHtml(senderName)} · ${escapeHtml(badgeText)}
+        </p>
+        <h1 style="margin:8px 0 0;font-size:21px;font-weight:900;line-height:1.25;">
+          ${escapeHtml(order.orderNumber)} — ${escapeHtml(deviceName)}
+        </h1>
+      </div>
+      <div style="padding:24px;">
+        <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:16px;">
+          <tr>
+            <td style="padding:7px 0;color:#64748b;font-weight:700;width:130px;">Cliente:</td>
+            <td style="padding:7px 0;color:#0f172a;font-weight:800;">${escapeHtml(order.customerName)}</td>
+          </tr>
+          ${
+            order.customerPhone
+              ? `<tr>
+                  <td style="padding:7px 0;color:#64748b;font-weight:700;">Teléfono:</td>
+                  <td style="padding:7px 0;color:#0f172a;font-weight:700;">${escapeHtml(order.customerPhone)}</td>
+                </tr>`
+              : ''
+          }
+          ${
+            order.customerEmail
+              ? `<tr>
+                  <td style="padding:7px 0;color:#64748b;font-weight:700;">Correo:</td>
+                  <td style="padding:7px 0;color:#0f172a;font-weight:700;">${escapeHtml(order.customerEmail)}</td>
+                </tr>`
+              : ''
+          }
+          <tr>
+            <td style="padding:7px 0;color:#64748b;font-weight:700;">Dispositivo:</td>
+            <td style="padding:7px 0;color:#0f172a;font-weight:700;">${escapeHtml(deviceName)} (${escapeHtml(order.device.category)})</td>
+          </tr>
+          ${
+            order.device.serialNumber
+              ? `<tr>
+                  <td style="padding:7px 0;color:#64748b;font-weight:700;">N° de Serie:</td>
+                  <td style="padding:7px 0;color:#0f172a;font-family:monospace;">${escapeHtml(order.device.serialNumber)}</td>
+                </tr>`
+              : ''
+          }
+          <tr>
+            <td style="padding:7px 0;color:#64748b;font-weight:700;">Fotos adjuntas:</td>
+            <td style="padding:7px 0;color:#0f172a;font-weight:700;">${photoCount}</td>
+          </tr>
+        </table>
+
+        <div style="margin:0 0 20px;padding:14px 16px;border-left:4px solid #00d64f;background:#f0fdf4;border-radius:12px;">
+          <p style="margin:0 0 6px;font-size:11px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#15803d;">
+            Falla reportada por el cliente
+          </p>
+          <p style="margin:0;font-size:13px;line-height:1.55;color:#14532d;white-space:pre-wrap;">${escapeHtml(order.device.issueDescription)}</p>
+        </div>
+
+        <div style="text-align:center;margin:22px 0 8px;">
+          <a href="${escapeHtml(adminOrderUrl)}" style="display:inline-block;background:#00d64f;color:#020617;text-decoration:none;font-weight:800;font-size:14px;padding:13px 24px;border-radius:14px;">
+            ${isQuote ? 'Revisar Fotos y Cotizar Ahora' : 'Abrir Orden en el Panel del Taller'}
+          </a>
+        </div>
+
+        <hr style="border:none;border-top:1px solid #e2e8f0;margin:20px 0;" />
+        <p style="margin:0;font-size:11px;color:#64748b;line-height:1.5;">
+          <strong>${escapeHtml(workshopAddress.facilityName)}</strong><br/>
+          ${escapeHtml(workshopAddress.streetAddress)} · ${escapeHtml(formatWorkshopCityStateZip(workshopAddress))}
+        </p>
+      </div>
+    </div>
+  </body>
+</html>`;
+
+  try {
+    const nodemailer = await import('nodemailer');
+    const transporter = nodemailer.default.createTransport({
+      host: smtpHost,
+      port: smtpPort,
+      secure: smtpSecure,
+      requireTLS: !smtpSecure && smtpPort === 587,
+      auth: {
+        user: smtpUser,
+        pass: smtpPassword,
+      },
+      tls: {
+        minVersion: 'TLSv1.2',
+      },
+    });
+
+    await transporter.sendMail({
+      from: `"${senderName.replace(/"/g, '')}" <${fromEmail}>`,
+      replyTo: order.customerEmail?.trim() || fromEmail,
+      to: recipients.join(', '),
+      subject,
+      text: textBody,
+      html: htmlBody,
+    });
+
+    return { sent: true, recipients };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'SMTP error';
+    console.error('[sendCompanyNewOrderOrQuoteEmail]', msg);
+    return { sent: false, recipients, errorMessage: msg };
+  }
+}

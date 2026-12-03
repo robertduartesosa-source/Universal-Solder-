@@ -22,6 +22,7 @@ import {
   ShieldCheck,
   UserCheck,
   ChevronDown,
+  X,
 } from 'lucide-react';
 import {
   DEVICE_CATEGORIES,
@@ -34,11 +35,12 @@ import {
   DEFAULT_WORKSHOP_ADDRESS,
 } from '@/lib/ups';
 import { canClientChangeFulfillment } from '@/lib/warranty';
-import { apiFetch } from '@/lib/api-client';
+import { apiFetch, isApiError } from '@/lib/api-client';
 import { subscribeToOrdersSync } from '@/lib/live-sync';
 import { useAuth } from './AuthProvider';
 import { useLanguage } from './LanguageProvider';
 import AuthModal from './AuthModal';
+import PhoneVerificationGate from './PhoneVerificationGate';
 import FulfillmentMethodSelector, {
   type FulfillmentFormState,
 } from './FulfillmentMethodSelector';
@@ -98,8 +100,12 @@ export default function DeviceCaptureWizard() {
         user.authProvider === 'phone' ||
         user.emailVerified === true)
   );
+  const needsPhoneVerification = Boolean(
+    user && user.role === 'CLIENT' && !user.phoneVerified
+  );
 
   const [accountGateOpen, setAccountGateOpen] = useState(false);
+  const [phoneGateOpen, setPhoneGateOpen] = useState(false);
   const [pendingAcceptAfterAuth, setPendingAcceptAfterAuth] = useState(false);
   const autoAcceptHandledRef = useRef(false);
 
@@ -313,13 +319,19 @@ export default function DeviceCaptureWizard() {
         }
       })
       .catch((err) => {
-        if (active) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : t('No se pudo cargar tu orden.', 'Could not load your order.')
-          );
+        if (!active) return;
+        // Si la cotización/orden fue eliminada por el taller, desaparecerá y llevará al inicio
+        if (isApiError(err) && err.status === 404) {
+          setActiveOrder(null);
+          setError(null);
+          router.replace('/');
+          return;
         }
+        setError(
+          err instanceof Error
+            ? err.message
+            : t('No se pudo cargar tu orden.', 'Could not load your order.')
+        );
       })
       .finally(() => {
         if (active) setLoadingOrder(false);
@@ -327,9 +339,9 @@ export default function DeviceCaptureWizard() {
     return () => {
       active = false;
     };
-  }, [requestedOrderKey, hydrateFromOrder, t]);
+  }, [requestedOrderKey, hydrateFromOrder, router, t]);
 
-  // Actualización en tiempo real mientras la orden espera evaluación del técnico
+  // Actualización en tiempo real mientras la orden está en cotización / entrega (detecta eliminación al instante)
   const refreshEvaluationStatus = useCallback(
     async (silent = false) => {
       if (!activeOrder) return;
@@ -352,8 +364,15 @@ export default function DeviceCaptureWizard() {
             router.replace(`/track/${encodeURIComponent(res.order.orderNumber)}`);
           }
         }
-      } catch {
-        // Silencioso en polling automático
+      } catch (err) {
+        if (isApiError(err) && err.status === 404) {
+          // La cotización/orden fue eliminada: limpiar y llevar inmediatamente a la página de inicio
+          setActiveOrder(null);
+          setError(null);
+          router.replace('/');
+          return;
+        }
+        // Silencioso en polling automático para errores de red transitorios
       } finally {
         if (!silent) setRefreshingEval(false);
       }
@@ -362,24 +381,19 @@ export default function DeviceCaptureWizard() {
   );
 
   useEffect(() => {
-    const waitingTechEvaluation =
-      step === 2 &&
-      Boolean(activeOrder) &&
-      activeOrder?.evaluationStatus === 'PENDING_EVALUATION';
-    const waitingLocalPickupQuote =
-      step === 3 &&
-      Boolean(activeOrder) &&
-      activeOrder?.fulfillmentMethod === 'LOCAL_PICKUP' &&
-      activeOrder?.localPickup?.status === 'AWAITING_TECH_QUOTE' &&
-      !editingLocalAddresses;
+    if (!activeOrder) return;
+    if (step !== 2 && step !== 3) return;
+    const isHighFrequency =
+      (step === 2 && activeOrder.evaluationStatus === 'PENDING_EVALUATION') ||
+      (step === 3 &&
+        activeOrder.fulfillmentMethod === 'LOCAL_PICKUP' &&
+        activeOrder.localPickup?.status === 'AWAITING_TECH_QUOTE' &&
+        !editingLocalAddresses);
 
-    if (!waitingTechEvaluation && !waitingLocalPickupQuote) {
-      return;
-    }
     return subscribeToOrdersSync({
       onSync: () => void refreshEvaluationStatus(true),
-      intervalMs: 4000,
-      orderNumberFilter: activeOrder?.orderNumber,
+      intervalMs: isHighFrequency ? 4000 : 6000,
+      orderNumberFilter: activeOrder.orderNumber,
     });
   }, [step, activeOrder, editingLocalAddresses, refreshEvaluationStatus]);
 
@@ -490,6 +504,10 @@ export default function DeviceCaptureWizard() {
         window.history.replaceState(null, '', nextUrl);
       }
     } catch (err) {
+      if (isApiError(err) && err.code === 'PHONE_NOT_VERIFIED') {
+        setPhoneGateOpen(true);
+        return;
+      }
       setError(
         err instanceof Error
           ? err.message
@@ -532,6 +550,16 @@ export default function DeviceCaptureWizard() {
           );
         }
       } catch (err) {
+        if (isApiError(err) && err.status === 404) {
+          setActiveOrder(null);
+          router.replace('/');
+          return;
+        }
+        if (isApiError(err) && err.code === 'PHONE_NOT_VERIFIED') {
+          setPendingAcceptAfterAuth(true);
+          setPhoneGateOpen(true);
+          return;
+        }
         setError(
           err instanceof Error
             ? err.message
@@ -544,13 +572,18 @@ export default function DeviceCaptureWizard() {
         setSubmittingDecision(false);
       }
     },
-    [t, user]
+    [router, t, user]
   );
 
   // Si volvió de redirección Google con ?autoAcceptQuote=1, acepta la cotización y cae directo al Paso 3
   useEffect(() => {
     if (!autoAcceptQuote || autoAcceptHandledRef.current) return;
     if (!activeOrder || !hasRealAccount) return;
+    if (needsPhoneVerification) {
+      setPendingAcceptAfterAuth(true);
+      setPhoneGateOpen(true);
+      return;
+    }
     if (activeOrder.evaluationStatus === 'EVALUATION_APPROVED') {
       autoAcceptHandledRef.current = true;
       void completeApprovedOffer(activeOrder, user);
@@ -558,9 +591,16 @@ export default function DeviceCaptureWizard() {
       autoAcceptHandledRef.current = true;
       setStep(3);
     }
-  }, [activeOrder, autoAcceptQuote, completeApprovedOffer, hasRealAccount, user]);
+  }, [
+    activeOrder,
+    autoAcceptQuote,
+    completeApprovedOffer,
+    hasRealAccount,
+    needsPhoneVerification,
+    user,
+  ]);
 
-  // Paso 2B: Cliente decide Aceptar Cotización (obliga a crear cuenta si no tiene una) o Rechazar oferta
+  // Paso 2B: Cliente decide Aceptar Cotización (obliga a crear cuenta + teléfono verificado) o Rechazar oferta
   async function handleOfferDecision(decision: 'APPROVED' | 'REJECTED') {
     if (!activeOrder) return;
     if (decision === 'APPROVED') {
@@ -568,6 +608,12 @@ export default function DeviceCaptureWizard() {
         setError(null);
         setPendingAcceptAfterAuth(true);
         setAccountGateOpen(true);
+        return;
+      }
+      if (needsPhoneVerification) {
+        setError(null);
+        setPendingAcceptAfterAuth(true);
+        setPhoneGateOpen(true);
         return;
       }
       await completeApprovedOffer(activeOrder, user);
@@ -586,6 +632,11 @@ export default function DeviceCaptureWizard() {
       );
       setActiveOrder(res.order);
     } catch (err) {
+      if (isApiError(err) && err.status === 404) {
+        setActiveOrder(null);
+        router.replace('/');
+        return;
+      }
       setError(
         err instanceof Error
           ? err.message
@@ -655,6 +706,16 @@ export default function DeviceCaptureWizard() {
       setStep(4);
       router.replace(`/track/${encodeURIComponent(res.order.orderNumber)}`);
     } catch (err) {
+      if (isApiError(err) && err.status === 404) {
+        setActiveOrder(null);
+        setError(null);
+        router.replace('/');
+        return;
+      }
+      if (isApiError(err) && err.code === 'PHONE_NOT_VERIFIED') {
+        setPhoneGateOpen(true);
+        return;
+      }
       setError(
         err instanceof Error
           ? err.message
@@ -1607,6 +1668,10 @@ export default function DeviceCaptureWizard() {
         onAuthenticated={async (authenticatedUser) => {
           setAccountGateOpen(false);
           await refreshUser();
+          if (authenticatedUser.role === 'CLIENT' && !authenticatedUser.phoneVerified) {
+            setPhoneGateOpen(true);
+            return;
+          }
           if (activeOrder && (pendingAcceptAfterAuth || activeOrder.evaluationStatus === 'EVALUATION_APPROVED')) {
             await completeApprovedOffer(activeOrder, authenticatedUser);
           } else if (activeOrder) {
@@ -1614,6 +1679,45 @@ export default function DeviceCaptureWizard() {
           }
         }}
       />
+
+      {/* Modal obligatorio de verificación de teléfono móvil por SMS */}
+      {phoneGateOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+          <div className="relative w-full max-w-md">
+            <button
+              type="button"
+              onClick={() => {
+                setPhoneGateOpen(false);
+                setPendingAcceptAfterAuth(false);
+              }}
+              aria-label={t('Cerrar', 'Close')}
+              className="absolute right-4 top-4 z-10 rounded-full p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-900"
+            >
+              <X className="h-5 w-5" />
+            </button>
+            <PhoneVerificationGate
+              initialPhone={user?.phone || customerPhone}
+              onVerified={async (verifiedUser) => {
+                setPhoneGateOpen(false);
+                await refreshUser();
+                setCustomerPhone(verifiedUser.phone || customerPhone);
+                if (
+                  activeOrder &&
+                  (pendingAcceptAfterAuth || activeOrder.evaluationStatus === 'EVALUATION_APPROVED')
+                ) {
+                  await completeApprovedOffer(activeOrder, verifiedUser);
+                }
+              }}
+              onBack={() => {
+                setPhoneGateOpen(false);
+                setPendingAcceptAfterAuth(false);
+              }}
+              backLabelEs="Cancelar"
+              backLabelEn="Cancel"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

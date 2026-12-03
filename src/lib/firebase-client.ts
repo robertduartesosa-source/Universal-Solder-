@@ -2,12 +2,15 @@
 
 import { getApps, initializeApp, type FirebaseApp } from 'firebase/app';
 import {
+  browserLocalPersistence,
+  browserSessionPersistence,
   getAuth,
   getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
   RecaptchaVerifier,
   sendPasswordResetEmail,
+  setPersistence,
   signInAnonymously,
   signInWithEmailAndPassword,
   signInWithPhoneNumber,
@@ -47,6 +50,20 @@ function applyCurrentAuthLanguage(auth: Auth) {
   auth.languageCode = isEnClient() ? 'en' : 'es';
 }
 
+export async function applyFirebasePersistence(
+  auth: Auth,
+  keepSignedIn = true
+): Promise<void> {
+  try {
+    await setPersistence(
+      auth,
+      keepSignedIn ? browserLocalPersistence : browserSessionPersistence
+    );
+  } catch {
+    // Algunos contextos privados bloquean IndexedDB; Firebase aplica respaldo seguro automáticamente
+  }
+}
+
 export function getFirebaseApp(): FirebaseApp {
   if (!isFirebaseClientConfigured) {
     throw new Error(
@@ -82,16 +99,19 @@ export interface GoogleRedirectContext {
   phone?: string;
   specialty?: string;
   nextPath?: string;
+  keepSignedIn?: boolean;
 }
 
 export async function signInWithFirebaseEmail(
   email: string,
-  password: string
+  password: string,
+  keepSignedIn = true
 ): Promise<{ result?: FirebaseAuthResult; configNotReady?: boolean }> {
   if (!isFirebaseClientConfigured) return { configNotReady: true };
   try {
     const auth = getFirebaseAuth();
     applyCurrentAuthLanguage(auth);
+    await applyFirebasePersistence(auth, keepSignedIn);
 
     const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
     await credential.user.reload();
@@ -162,6 +182,7 @@ export async function signInWithGoogle(
 ): Promise<{ result?: FirebaseAuthResult; redirected?: boolean }> {
   const auth = getFirebaseAuth();
   applyCurrentAuthLanguage(auth);
+  await applyFirebasePersistence(auth, redirectContext?.keepSignedIn !== false);
   const provider = new GoogleAuthProvider();
   provider.addScope('email');
   provider.addScope('profile');
@@ -345,7 +366,8 @@ export function clearPhoneRecaptcha(): void {
  */
 export async function sendFirebasePhoneCode(
   rawPhone: string,
-  containerElement: HTMLElement
+  containerElement: HTMLElement,
+  keepSignedIn = true
 ): Promise<{ confirmation: ConfirmationResult; formattedPhone: string }> {
   if (!isFirebaseClientConfigured) {
     throw new Error(
@@ -358,6 +380,7 @@ export async function sendFirebasePhoneCode(
   const formattedPhone = formatPhoneToE164(rawPhone);
   const auth = getFirebaseAuth();
   applyCurrentAuthLanguage(auth);
+  await applyFirebasePersistence(auth, keepSignedIn);
 
   clearPhoneRecaptcha();
   containerElement.innerHTML = '';
@@ -489,7 +512,9 @@ export async function confirmFirebasePhoneCode(
 /**
  * Inicia sesión de forma anónima (invitado) con el proveedor Anónimo habilitado.
  */
-export async function signInFirebaseAnonymously(): Promise<FirebaseAuthResult> {
+export async function signInFirebaseAnonymously(
+  keepSignedIn = true
+): Promise<FirebaseAuthResult> {
   if (!isFirebaseClientConfigured) {
     throw new Error(
       ct(
@@ -500,6 +525,7 @@ export async function signInFirebaseAnonymously(): Promise<FirebaseAuthResult> {
   }
   const auth = getFirebaseAuth();
   applyCurrentAuthLanguage(auth);
+  await applyFirebasePersistence(auth, keepSignedIn);
   try {
     const credential = await signInAnonymously(auth);
     const user = credential.user;

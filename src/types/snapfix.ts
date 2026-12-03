@@ -36,6 +36,7 @@ export interface UserProfile {
   email: string;
   name: string;
   phone?: string;
+  phoneVerified?: boolean;
   role: UserRole;
   authProvider: AuthProviderType;
   avatarUrl?: string;
@@ -45,6 +46,28 @@ export interface UserProfile {
   masterConfigured?: boolean;
   pinLastUpdatedAt?: string;
   createdAt: string;
+}
+
+export interface WebPushVapidConfig {
+  publicKey: string;
+  privateKeyEncrypted: string;
+  subject: string;
+  createdAt: string;
+}
+
+export interface WebPushSubscriptionRecord {
+  id: string;
+  userId: string;
+  role: UserRole;
+  userName?: string;
+  endpoint: string;
+  keys: {
+    p256dh: string;
+    auth: string;
+  };
+  userAgent?: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface DeviceInfo {
